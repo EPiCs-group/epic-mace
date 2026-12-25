@@ -1,0 +1,6 @@
+name,iso,iupac,skew_line,ligand_stereo,iupac_status,iupac_reason,trex,trex_status,trex_reason,family_code,equivalent_codes,mirror_code,chiral,mirror_dropped,rule_flags,n_confs,E_min,E_rel,failure,file
+Mn_PNP_CO_2_H2,0,,,,unsupported,haptic ligands are not supported,,unsupported,haptic ligands are not exported,OH:123456,OH:123456;OH:123465;OH:125634;OH:125643,OH:123645,True,False,,3,181.02,25.64,,Mn_PNP_CO_2_H2/Mn_PNP_CO_2_H2_iso0.xyz
+Mn_PNP_CO_2_H2,1,,,,unsupported,haptic ligands are not supported,,unsupported,haptic ligands are not exported,OH:123546,OH:123546;OH:123564;OH:125346;OH:125364,OH:123546,False,False,,3,185.70,30.31,,Mn_PNP_CO_2_H2/Mn_PNP_CO_2_H2_iso1.xyz
+Mn_PNP_CO_2_H2,2,,,,unsupported,haptic ligands are not supported,,unsupported,haptic ligands are not exported,OH:123645,OH:123645;OH:123654;OH:125436;OH:125463,OH:123456,True,False,,3,173.02,17.63,,Mn_PNP_CO_2_H2/Mn_PNP_CO_2_H2_iso2.xyz
+Mn_PNP_CO_2_H2,3,,,,unsupported,haptic ligands are not supported,,unsupported,haptic ligands are not exported,OH:124635,OH:124635;OH:124653;OH:126435;OH:126453,OH:124635,False,False,,3,155.38,0.00,,Mn_PNP_CO_2_H2/Mn_PNP_CO_2_H2_iso3.xyz
+Mn_PNP_CO_2_H2,4,,,,unsupported,haptic ligands are not supported,,unsupported,haptic ligands are not exported,OH:162435,OH:162435;OH:162453,OH:162435,False,False,,3,160.56,5.18,,Mn_PNP_CO_2_H2/Mn_PNP_CO_2_H2_iso4.xyz

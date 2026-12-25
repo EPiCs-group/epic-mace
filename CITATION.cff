@@ -1,0 +1,39 @@
+cff-version: 1.2.0
+message: "If you use MACE in your work, please cite the article below."
+title: "MACE: MetAl Complexes Embedding"
+type: software
+version: 1.0.0rc1
+license: GPL-3.0-or-later
+repository-code: "https://github.com/EPiCs-group/epic-mace"
+authors:
+  - family-names: Chernyshov
+    given-names: "Ivan Yu."
+  - family-names: Pidko
+    given-names: "Evgeny A."
+    email: e.a.pidko@tudelft.nl
+    affiliation: "Delft University of Technology"
+contact:
+  - family-names: Pidko
+    given-names: "Evgeny A."
+    email: e.a.pidko@tudelft.nl
+identifiers:
+  - type: doi
+    value: 10.4121/7a53ad3c-73b2-401a-b9a4-e4def0aa71e3
+    description: "Version of the code used for the article, archived at 4TU.ResearchData"
+  - type: doi
+    value: 10.4121/539c7137-c285-4543-be11-e230a4fca8b7
+    description: "Data set of the article at 4TU.ResearchData"
+preferred-citation:
+  type: article
+  title: "MACE: Automated Assessment of Stereochemistry of Transition Metal Complexes and Its Applications in Computational Catalysis"
+  authors:
+    - family-names: Chernyshov
+      given-names: "Ivan Yu."
+    - family-names: Pidko
+      given-names: "Evgeny A."
+  journal: "Journal of Chemical Theory and Computation"
+  year: 2024
+  volume: 20
+  start: 2313
+  end: 2320
+  doi: 10.1021/acs.jctc.3c01313

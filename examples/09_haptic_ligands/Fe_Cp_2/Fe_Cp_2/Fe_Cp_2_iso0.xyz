@@ -1,0 +1,25 @@
+23
+{"conf": 0, "E": 77.48, "rms": -1.0, "geom": "SAN", "total_charge": 0, "CA_charge": 2, "smiles": "c1[cH:1][cH:2][c-:3]([1*:4]->[Fe+2:5]<-[2*:6][c-:7]2[cH:8][cH:9][cH:10][cH:11]2)[cH:12]1", "smiles3D": "C1([H:13])=[C:12]([H:20])[C:3]([1*:4]->[Fe+2:5]<-[2*:6][C:7]2([H:22])[C:8]([H:16])=[C:9]([H:17])[C:10]([H:18])=[C:11]2[H:19])([H:21])[C:2]([H:15])=[C:1]1[H:14]", "smiles3Dx": "C1([H:13])=[C:12]([H:20])[C:3]([1*:4]->[Fe+2:5]<-[2*:6][C:7]2([H:22])[C:8]([H:16])=[C:9]([H:17])[C:10]([H:18])=[C:11]2[H:19])([H:21])[C:2]([H:15])=[C:1]1[H:14]", "dummies": [], "numbering": {"scheme": "template-1", "order": [5, 4, 6, 0, 1, 12, 2, 3, 9, 10, 8, 11, 7, 13, 14, 20, 15, 17, 18, 16, 19, 21, 22], "n_core": 21, "n_donors": 2, "sites": [], "ambiguous": [], "n_generated": 2}, "stereo": {"family_code": "SAN:12", "equivalent_codes": ["SAN:12"], "mirror_code": "SAN:12", "chiral": false, "mirror_dropped": false, "canonical": true}, "iupac": {"polyhedral_symbol": null, "configuration_index": null, "chirality_symbol": null, "descriptor": null, "skew_line": null, "priorities": null, "primes_by_convention": null, "ligands": [], "status": "unsupported", "reason": "descriptors of the geometry SAN are not implemented", "reference": "IUPAC Recommendations 2005 (Red Book), Section IR-9.3", "verified": null, "unlabelled_atoms": [], "text": null}, "trex": {"string": null, "status": "unsupported", "reason": "haptic ligands are not exported", "package_version": "0.1.0", "package_revision": "66dc90d38406790df75b2a11d0d6ffb6ae5b5802", "tested_revision": "66dc90d38406790df75b2a11d0d6ffb6ae5b5802"}}
+Fe     0.0000     0.0000     0.0000
+X     -1.4236     0.5125     1.2785
+X      1.4273    -0.5020    -1.2786
+C     -2.0582     1.0426     0.4179
+C     -1.1071     1.6622     1.2284
+C     -2.1654    -0.2894     0.8203
+C     -0.6265     0.7130     2.1317
+C     -1.2676    -0.5055     1.8737
+C      1.8970     0.5946    -1.2431
+C      2.2574    -0.4734    -0.4216
+C      0.9258     0.1420    -2.1373
+C      1.5089    -1.5861    -0.8082
+C      0.6680    -1.2073    -1.8626
+H     -2.6170     1.5129    -0.3799
+H     -0.7987     2.6973     1.1695
+H     -2.8235    -1.0309     0.3882
+H      0.1193     0.8858     2.8957
+H      2.3017     1.5967    -1.1974
+H      2.9908    -0.4451     0.3730
+H      0.4475     0.7333    -2.9062
+H      1.5627    -2.5711    -0.3648
+H     -1.1005    -1.4388     2.3910
+H     -0.0467    -1.8385    -2.3697

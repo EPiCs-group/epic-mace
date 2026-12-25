@@ -1,0 +1,3 @@
+name,iso,iupac,trex,family_code,file,frame,conf,E,iupac_verified
+RuCl3_terpy_mer_off,0,OC-6-33,"Ru{+3} | L=[ SMILES:c1ccc(-c2cccc(-c3ccccn3)n2)nc1, SMILES:[Cl-], SMILES:[Cl-], SMILES:[Cl-] ] | MAP:{ (1:15, 2:1), (1:16, 3:1), (1:17, 4:1) } | G:O",OH:123456,RuCl3_terpy_mer_off/RuCl3_terpy_mer_off_iso0.xyz,0,0,91.36,True
+RuCl3_terpy_mer_off,1,OC-6-21,"Ru{+3} | L=[ SMILES:c1ccc(-c2cccc(-c3ccccn3)n2)nc1, SMILES:[Cl-], SMILES:[Cl-], SMILES:[Cl-] ] | MAP:{ (1:15, 1:17), (1:16, 2:1), (3:1, 4:1) } | G:O",OH:124356,RuCl3_terpy_mer_off/RuCl3_terpy_mer_off_iso1.xyz,0,0,60.43,True

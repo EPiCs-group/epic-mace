@@ -1,16 +1,239 @@
 '''Functions for parsing of ChemAxon SMILES
 
-This functions fixes bugs in RDKit 2020.09 version's Chem.MolFromSmiles
-(https://github.com/rdkit/rdkit/issues/3320)
+The ChemAxon parser avoids a bug of Chem.MolFromSmiles in RDKit 2020.09.1
+(https://github.com/rdkit/rdkit/issues/3320, fixed from 2020.09.5).
+
+They also keep the stereochemistry of donor atoms. Since RDKit 2022.03 a
+dative bond does not count as a neighbour in stereo perception, so a donor
+whose fourth neighbour is the central atom loses its chiral tag on parsing,
+and the canonical SMILES writer gives such a tag the wrong parity. Here,
+stereo perception and canonical ranking are done on a copy of the molecule
+in which dative bonds are single bonds, and SMILES are written in that
+canonical order by the non-canonical writer, which keeps the parity.
 '''
 
 #%% Imports
 
-from typing import Type
-
 import re
 
 from rdkit import Chem
+
+
+
+#%% Stereochemistry of donor atoms
+
+def _SanitizeFlags():
+    '''Sanitization flags: all, except the conversion of metal-ligand
+    single bonds to dative bonds (RDKit 2024.03 and later)'''
+    flags = Chem.SanitizeFlags.SANITIZE_ALL
+    if hasattr(Chem.SanitizeFlags, 'SANITIZE_CLEANUP_ORGANOMETALLICS'):
+        flags ^= Chem.SanitizeFlags.SANITIZE_CLEANUP_ORGANOMETALLICS
+    return flags
+
+
+# A donor atom keeps its position in the isotope field (RDKit perceives
+# stereochemistry from isotopes, not from atom map numbers). A genuine isotope
+# of a donor atom shares the field: isotope = position + _LabelBase * mass number
+_LabelBase = 100
+
+
+def _GenuineIsotope(atom):
+    '''Mass number of the isotope given by the user (0 if not given)'''
+    if atom.GetAtomMapNum():
+        return atom.GetIsotope() // _LabelBase
+    
+    return atom.GetIsotope()
+
+
+def _SetLabel(atom, num):
+    '''Sets the position of a donor atom: the atom map number and the
+    isotope field, in which the genuine isotope is kept'''
+    mass = _GenuineIsotope(atom)
+    atom.SetAtomMapNum(num)
+    atom.SetIsotope(num + _LabelBase*mass)
+
+
+def _SingleBondCopy(mol):
+    '''Returns a copy of the molecule in which dative bonds are single
+    bonds; numbers of hydrogens are frozen, valences are not checked
+    
+    Arguments:
+        mol (Type[Chem.Mol]): RDKit molecule
+    
+    Returns:
+        Type[Chem.RWMol]: modified copy, atom indexes are the same
+    '''
+    copy = Chem.RWMol(mol)
+    for atom in copy.GetAtoms():
+        atom.SetNumExplicitHs(atom.GetTotalNumHs())
+        atom.SetNoImplicit(True)
+    for bond in copy.GetBonds():
+        if bond.GetBondType() == Chem.BondType.DATIVE:
+            bond.SetBondType(Chem.BondType.SINGLE)
+    copy.UpdatePropertyCache(strict = False)
+    Chem.FastFindRings(copy)
+    
+    return copy
+
+
+def _AssignStereo(mol):
+    '''Assigns stereochemistry (in place) so that chiral tags of donor
+    atoms are kept: a tag stays if it is legitimate with dative bonds
+    counted as ordinary bonds (as in RDKit 2020.09)
+    
+    Arguments:
+        mol (Type[Chem.Mol]): RDKit molecule
+    '''
+    copy = _SingleBondCopy(mol)
+    Chem.AssignStereochemistry(copy, cleanIt = True, force = True)
+    Chem.AssignStereochemistry(mol, cleanIt = True, force = True)
+    for atom in mol.GetAtoms():
+        atom.SetChiralTag(copy.GetAtomWithIdx(atom.GetIdx()).GetChiralTag())
+    
+    return None
+
+
+def _FindChiralCenters(mol, includeUnassigned = True):
+    '''Chem.FindMolChiralCenters counting dative bonds as ordinary bonds'''
+    copy = _SingleBondCopy(mol)
+    Chem.AssignStereochemistry(copy, cleanIt = True, force = True)
+    
+    return Chem.FindMolChiralCenters(copy, includeUnassigned = includeUnassigned)
+
+
+def _ParseSmiles(smiles, removeHs = True):
+    '''Chem.MolFromSmiles keeping dative bonds and donor stereochemistry
+    
+    Arguments:
+        smiles (str): SMILES
+        removeHs (bool): remove explicit hydrogens
+    
+    Returns:
+        Type[Chem.Mol]: RDKit molecule, or None if the SMILES is unreadable
+    '''
+    ps = Chem.SmilesParserParams()
+    ps.removeHs = False
+    ps.sanitize = False
+    mol = Chem.MolFromSmiles(smiles, params = ps)
+    if mol is None:
+        return None
+    try:
+        Chem.SanitizeMol(mol, _SanitizeFlags())
+        if removeHs:
+            mol = Chem.RemoveHs(mol, sanitize = False)
+            Chem.SanitizeMol(mol, _SanitizeFlags())
+    except (ValueError, RuntimeError):
+        return None
+    _AssignStereo(mol)
+    
+    return mol
+
+
+def _WriteSmiles(mol):
+    '''Canonical SMILES keeping donor stereochemistry
+    
+    Arguments:
+        mol (Type[Chem.Mol]): RDKit molecule
+    
+    Returns:
+        str: SMILES
+    '''
+    copy = _SingleBondCopy(mol)
+    Chem.AssignStereochemistry(copy, cleanIt = True, force = True)
+    ranks = list(Chem.CanonicalRankAtoms(copy, breakTies = True))
+    order = sorted(range(len(ranks)), key = lambda i: ranks[i])
+    mol = Chem.RenumberAtoms(mol, order)
+    
+    return _WriteSmilesInOrder(mol)
+
+
+def _WriteSmilesInOrder(mol):
+    '''Non-canonical SMILES (atoms in the order of their indexes) keeping
+    donor stereochemistry
+    
+    Arguments:
+        mol (Type[Chem.Mol]): RDKit molecule
+    
+    Returns:
+        str: SMILES
+    '''
+    mol = Chem.Mol(mol)
+    # without the flag that stereo was assigned (RenumberAtoms and other
+    # editing drop it) the writer re-perceives stereo and removes the tags
+    # of donor atoms
+    mol.SetIntProp('_StereochemDone', 1)
+    smiles = Chem.MolToSmiles(mol, canonical = False)
+    # the writer of recent RDKit versions can give a donor atom the wrong
+    # parity when it reorders its neighbours: check by reading the SMILES
+    # back, invert the wrong tags, and write again
+    wrong = _WrongParities(mol, smiles)
+    if wrong:
+        for idx in wrong:
+            atom = mol.GetAtomWithIdx(idx)
+            atom.SetChiralTag(_CHIs[not _CHIs.index(atom.GetChiralTag())])
+        smiles = Chem.MolToSmiles(mol, canonical = False)
+        for idx in wrong:
+            atom = mol.GetAtomWithIdx(idx)
+            atom.SetChiralTag(_CHIs[not _CHIs.index(atom.GetChiralTag())])
+        if _WrongParities(mol, smiles):
+            raise RuntimeError(f'Stereochemistry is not kept in SMILES: {smiles}')
+    
+    return smiles
+
+
+_CHIs = [Chem.ChiralType.CHI_TETRAHEDRAL_CCW, Chem.ChiralType.CHI_TETRAHEDRAL_CW]
+
+
+def _PermutationParity(seq, ref):
+    '''Parity (0 even, 1 odd) of the permutation turning ref into seq'''
+    seq = [ref.index(_) for _ in seq]
+    parity = 0
+    for i in range(len(seq)):
+        while seq[i] != i:
+            j = seq[i]
+            seq[i], seq[j] = seq[j], seq[i]
+            parity ^= 1
+    
+    return parity
+
+
+def _WrongParities(mol, smiles):
+    '''Indexes of atoms of mol whose tetrahedral chirality is not the same in
+    the SMILES written from mol (the writer must have just been called on mol)
+    '''
+    order = list(mol.GetPropsAsDict(True, True)['_smilesAtomOutputOrder'])
+    ps = Chem.SmilesParserParams()
+    ps.removeHs = False
+    ps.sanitize = False
+    check = Chem.MolFromSmiles(smiles, params = ps)
+    new_idx = {old: new for new, old in enumerate(order)}
+    wrong = []
+    for atom in mol.GetAtoms():
+        tag = atom.GetChiralTag()
+        if tag not in _CHIs:
+            continue
+        idx = atom.GetIdx()
+        atom_check = check.GetAtomWithIdx(new_idx[idx])
+        tag_check = atom_check.GetChiralTag()
+        if tag_check not in _CHIs:
+            wrong.append(idx)
+            continue
+        nbrs = [new_idx[b.GetOtherAtomIdx(idx)] for b in atom.GetBonds()]
+        nbrs_check = [b.GetOtherAtomIdx(atom_check.GetIdx()) for b in atom_check.GetBonds()]
+        same = (tag == tag_check) != bool(_PermutationParity(nbrs, nbrs_check))
+        if not same:
+            wrong.append(idx)
+    
+    return wrong
+
+
+def _CanonSmiles(smiles):
+    '''Chem.CanonSmiles keeping donor stereochemistry'''
+    mol = _ParseSmiles(smiles)
+    if mol is None:
+        raise ValueError(f'Bad SMILES: {smiles}')
+    
+    return _WriteSmiles(mol)
 
 
 #%% Functions
@@ -70,18 +293,17 @@ def _ParseBond(text):
 
 
 def _GetCXSmilesBondIdxs(smiles):
-    '''Returns RDKit bond index => ChemAxon bond index mapping
+    '''Returns the atoms of each bond in the order of ChemAxon bond indexes
     
     Arguments:
         smiles (str): ChemAxon SMILES
     
     Returns:
-        List[int]: list of ChemAxon bond indexes
+        List[Tuple[int, int]]: indexes of the bonded atoms for each bond
     '''
     # split smiles to atoms and bonds
     boundaries = []
     i = 0 # SMILES letter index
-    idx = 0 # atom index
     N = len(smiles)
     n_atoms = 0
     while i < N:
@@ -93,14 +315,12 @@ def _GetCXSmilesBondIdxs(smiles):
             i += 1
             boundaries += [start, i]
             n_atoms += 1
-            idx += 1
         elif smiles[i] in ('B','C','N','O','S','P','F','I','b','c','n','o','s','p'):
             # organic subset
             add = 2 if smiles[i:i+2] in ('Cl', 'Br') else 1
             boundaries += [i, i+add]
             i += add
             n_atoms += 1
-            idx += 1
         else:
             # if that's bond info just continue
             i += 1
@@ -111,7 +331,6 @@ def _GetCXSmilesBondIdxs(smiles):
     branches = []
     for i in range(1, len(boundaries) - 1, 2):
         a_idx = int((i-1)/2)
-        #print(smiles[boundaries[i]:boundaries[i+1]])
         info = _ParseBond(smiles[boundaries[i]:boundaries[i+1]])
         # add closures
         for idx in info['closures']:
@@ -160,7 +379,7 @@ def MolFromCXSmiles(smiles, params = None):
         idxs = []
     # extract R groups
     Rs = {}
-    match = re.search('\$(.*?)\$', info)
+    match = re.search(r'\$(.*?)\$', info)
     if match:
         for idx, char in enumerate(match.group(1).split(';')):
             if char[:2] == '_R':
@@ -178,6 +397,8 @@ def MolFromCXSmiles(smiles, params = None):
     ps.removeHs = False
     ps.sanitize = False
     mol = Chem.MolFromSmiles(smiles, params = ps)
+    if mol is None:
+        raise ValueError('Bad SMILES: not readable')
     # set R groups
     for idx, num in Rs.items():
         mol.GetAtomWithIdx(idx).SetIsotope(num)
@@ -187,7 +408,6 @@ def MolFromCXSmiles(smiles, params = None):
     CTs = [Chem.rdchem.BondStereo.STEREOCIS, Chem.rdchem.BondStereo.STEREOTRANS]
     for i, j in DBs:
         # find needed stereo changes
-        inverse = []
         doubles = []
         for idx1, idx2 in [(i, j), (j, i)]:
             # atom properties
@@ -215,10 +435,7 @@ def MolFromCXSmiles(smiles, params = None):
         ed.AddBond(i, j, Chem.BondType.DATIVE)
         mol = ed.GetMol()
         # set stereo
-        for idx in inverse:
-            a = mol.GetAtomWithIdx(idx)
-            a.SetChiralTag(CHIs[not CHIs.index(a.GetChiralTag())])
-        # set cis/trans (can't be set before mol edit)
+        # (cis/trans labels can't be set before mol edit)
         for a1_idx, a2_idx, n1_idx, n2_idx, bs in doubles:
             bond = mol.GetBondBetweenAtoms(a1_idx, a2_idx)
             bond.SetStereoAtoms(n1_idx, n2_idx)
@@ -228,35 +445,49 @@ def MolFromCXSmiles(smiles, params = None):
     return mol
 
 
-def MolFromSmiles(smiles):
-    '''Generates RDKit molecule from RDKit or ChemAxon SMILES;
-    fixes the bond index bug
+def _LabelDonors(mol):
+    '''Adds the isotopic label to the atoms with a non-zero atom map number.
+    A genuine isotope of a donor atom is kept next to the label. The molecule
+    is changed in place
     
     Arguments:
-        smiles (str): ChemAxon SMILES
+        mol (Type[Chem.Mol]): RDKit molecule
+    '''
+    for atom in mol.GetAtoms():
+        num = atom.GetAtomMapNum()
+        if num:
+            iso = atom.GetIsotope()
+            if iso == num or (iso >= _LabelBase and iso % _LabelBase == num):
+                continue # the field already holds the label
+            atom.SetIsotope(num + _LabelBase*iso)
+
+
+def MolFromSmiles(smiles):
+    '''Generates RDKit molecule from RDKit or ChemAxon SMILES
+    
+    Arguments:
+        smiles (str): RDKit or ChemAxon SMILES
     
     Returns:
         Type[Chem.Mol]: RDKit molecule
+    
+    Raises:
+        ValueError: the SMILES cannot be read
     '''
     # read smiles with explicit Hs
     if '|' in smiles:
         mol = MolFromCXSmiles(smiles)
     else:
-        ps = Chem.SmilesParserParams()
-        ps.removeHs = False
-        mol = Chem.MolFromSmiles(smiles, params = ps)
-    # add isotopic label to atom with non-zero atom map number
-    for atom in mol.GetAtoms():
-        if atom.GetAtomMapNum():
-            atom.SetIsotope(atom.GetAtomMapNum())
-    # # substitute isotopic dummies without dative bonds to Hs
-    # for atom in mol.GetAtoms():
-    #     if atom.GetAtomicNum() == 0 and atom.GetIsotope():
-    #         if 'DATIVE' in [str(_.GetBondType()) for _ in atom.GetBonds()]:
-    #             continue
-    #         atom.SetAtomicNum(1)
+        mol = _ParseSmiles(smiles, removeHs = False)
+    # RDKit returns None for an unreadable SMILES
+    if mol is None:
+        raise ValueError('Bad SMILES: not readable')
+    _LabelDonors(mol)
+    mol = Chem.RemoveHs(mol, sanitize = False)
+    Chem.SanitizeMol(mol, _SanitizeFlags())
+    _AssignStereo(mol)
     
-    return Chem.RemoveHs(mol)
+    return mol
 
 
 def MolToSmiles(mol):
@@ -270,6 +501,6 @@ def MolToSmiles(mol):
         str: SMILES of the molecule
     '''
     
-    return Chem.MolToSmiles(mol)
+    return _WriteSmiles(mol)
 
 

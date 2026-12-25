@@ -1,43 +1,48 @@
 {% set name = "epic-mace" %}
-{% set version = "0.5.0" %}
+{% set version = "1.0.0rc1" %}
 
 package:
   name: "{{ name|lower }}"
   version: "{{ version }}"
 
 source:
-  url: https://files.pythonhosted.org/packages/7d/ff/3c6019615318e20345af2a854aba2138fbb3f97055897656e20a24b9b182/epic_mace-0.5.0.tar.gz
-  sha256: d59bf7986f5e5c00137ffb07b01f04f7ae022d7a73c995b0f6bb5efb720b9e21
+  path: ../..
 
 build:
   number: 0
-  script: "{{ PYTHON }} -m pip install . -vv"
+  noarch: python
+  script: "{{ PYTHON }} -m pip install . --no-deps -vv"
   entry_points:
     - epic-mace = mace.__main__:main
     - epic-mace-quickstart = mace._cli_quickstart:main
+    - epic-mace-gui = mace.gui.__main__:main
 
 requirements:
   host:
     - pip
-    - python >=3.7,<3.8.0a0
-    - rdkit >=2020.09,<2021.03
+    - python >=3.7
+    - rdkit >=2020.09
     - numpy
     - pyyaml
   run:
-    - python >=3.7,<3.8.0a0
-    - rdkit >=2020.09,<2021.03
+    - python >=3.7
+    - rdkit >=2020.09
     - numpy
     - pyyaml
 
 test:
   imports:
     - mace
+    - mace.gui
+  commands:
+    - epic-mace --help
+    - epic-mace-quickstart --help
 
 about:
-  home: "http://github.com/EPiCs-group/mace"
-  license: "GNU General Public v3 or later (GPLv3+)"
+  home: "https://github.com/EPiCs-group/epic-mace"
+  license: GPL-3.0-or-later
   license_family: GPL3
-  license_file: 
-  summary: "Toolkit for the automated screening and discovery of octahedral and square-planar mononuclear metal complexes"
+  license_file: LICENSE
+  summary: "Stereomer search and 3D structure generation for mononuclear metal complexes"
   doc_url: "https://epic-mace.readthedocs.io/en/latest/"
-  dev_url: "http://github.com/EPiCs-group/mace"
+  dev_url: "https://github.com/EPiCs-group/epic-mace"

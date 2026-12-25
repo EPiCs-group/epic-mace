@@ -6,7 +6,7 @@ and 3D embedding
 
 from itertools import combinations, permutations
 from copy import deepcopy
-from collections import namedtuple
+from types import SimpleNamespace
 import numpy as np
 
 from rdkit.Geometry.rdGeometry import Point3D
@@ -14,20 +14,20 @@ from rdkit.Geometry.rdGeometry import Point3D
 
 #%% Params object
 
-params = namedtuple('ComplexParams', ['FFParams', 'Rcov', 'Syms', 'Geoms',
-                                      'Bounds', 'PosVs', 'MinVs', 'EqOrs',
-                                      'Nears', 'Angles'])
+params = SimpleNamespace()
 
 # force field parameters
 params.FFParams = {'X*'     :    2.0,
                    'tether' :  100.0,
                    'kXL'    :  500.0,
+                   'kML'    : 50000.0,  # Empirical, not benchmarked: stiff classical metal-donor bond so the M-donor distance holds its covalent target while the chelate bite angle (reset to the ring-size value) relaxes the ring. Together these keep the M-donor bond, the bite angle, and the backbone C-C bonds all at sensible values. Used only for complexes without a haptic ligand.
+                   'kChel'  :  200.0,  # Empirical, not benchmarked: force constant for chelate-adjacent (cis) donor-CA-donor angles, whose TARGET is reset from the ideal polyhedron angle to the typical chelate bite angle for the ring size. Same stiffness as kZ-LXL; only the target changes.
                    'kX*'    : 1000.0,
                    'kLA'    :  700.0,
                    'kA*'    :  500.0,
                    'XLA'    :  180.0,
                    'XLO'    :  130.0,
-                   'XLA2'   :  120.0,
+                   'XLA2'   :  120.0,  # SP2 target; SP3 donors use XLA3 even with two substituents.
                    'XLA3'   :  109.5,
                    'kXLA'   :  200.0,
                    'kXLO'   :   80.0,
@@ -222,18 +222,12 @@ X = [[  0.0,   r_max,   r_max,   r_max,   r_max,   r_max,   r_max], # CA
 labs = ['CA', 1, 2, 3, 4, 5, 6]
 OH = {lab1: {lab2: 0.0 for lab2 in labs} for lab1 in labs}
 for (i, lab1), (j, lab2) in combinations(enumerate(labs), r = 2):
-    if i > j:
-        i, j = j, i
-        lab1, lab2 = lab2, lab1
     OH[lab1][lab2] = X[i][j]
     OH[lab2][lab1] = X[j][i]
 # prepare SP
 labs = ['CA', 'X1', 1, 2, 3, 4, 'X2']
 SP = {lab1: {lab2: 0.0 for lab2 in labs} for lab1 in labs}
 for (i, lab1), (j, lab2) in combinations(enumerate(labs), r = 2):
-    if i > j:
-        i, j = j, i
-        lab1, lab2 = lab2, lab1
     SP[lab1][lab2] = X[i][j]
     SP[lab2][lab1] = X[j][i]
 # add to params

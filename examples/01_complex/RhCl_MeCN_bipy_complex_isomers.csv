@@ -1,0 +1,2 @@
+name,iso,iupac,skew_line,ligand_stereo,iupac_status,iupac_reason,trex,trex_status,trex_reason,family_code,equivalent_codes,mirror_code,chiral,mirror_dropped,rule_flags,n_confs,E_min,E_rel,failure,file
+RhCl_MeCN_bipy_complex,0,SP-4-3,,,assigned,,"Rh{+1} | L=[ SMILES:c1ccc(-c2ccccn2)nc1, SMILES:[Cl-], SMILES:CC#N ] | MAP:{ (1:10, 2:1), (1:11, 3:3) }",verified,,SP:1234,SP:1234;SP:1243,SP:1234,False,,,1,72.66,0.00,,RhCl_MeCN_bipy_complex/RhCl_MeCN_bipy_complex_iso0.xyz

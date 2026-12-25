@@ -11,7 +11,7 @@ Input SMILES
 SMILES specifications
 ---------------------
 
-The main problem that the **epic-mace** package solves is a stereomer search and generation of 3D atomic coordinates for mononuclear octahedral and square-planar metal complexes.
+The main problem that the **epic-mace** package solves is a stereomer search and generation of 3D atomic coordinates for mononuclear metal complexes (octahedral, square-planar, tetrahedral, square-pyramidal, trigonal-bipyramidal and sandwich geometries).
 Thus, any program that uses the **mace** package must receive the structure of the complex or the corresponding ligands as input. **mace** uses the `SMILES`_ notation
 to describe structure of input molecules, or rather two versions: `RDKit SMILES extension`_ and `ChemAxon SMILES`_.
 The reason is that these are fairly popular SMILES formats that support dative bonds used in `mace` to describe metal-ligand bonds.
@@ -26,15 +26,31 @@ SMILES of complex or ligands must satisfy the following conditions:
 
       .. image:: images/geoms_scheme.png
 
-      If one aims to generate all stereomers and is not interested in specifying the stereochemistry of the complex, when any non-zero map number can be used.
+      If one aims to generate all stereomers and is not interested in specifying the stereochemistry of the complex, any non-zero map number can be used.
+
+      The positions of the other geometries:
+
+      .. list-table::
+          :header-rows: 1
+
+          * - Geometry
+            - Positions
+          * - ``TET``, tetrahedral
+            - 1–4. Seen from position 1, the positions 2, 3, 4 run counter-clockwise
+          * - ``SPY``, square-pyramidal
+            - 1 is the apex; 2, 3, 4, 5 run counter-clockwise around the base (seen from the apex), so 2 is trans to 4 and 3 to 5
+          * - ``TBP``, trigonal-bipyramidal
+            - 1 and 5 are axial; 2, 3, 4 are equatorial, counter-clockwise seen from position 1
+          * - ``SAN``, sandwich
+            - 1 and 2, opposite to each other
 
     2. Non-**DA** atoms must have zero map numbers.
 
     3. Bonds between central (**CA**) and donor (**DA**) atoms are dative, directed from **DA** to **CA**.
 
-    4. The complex contains one central atom only.
+    4. The complex contains one central atom only, and every atom is connected to it, directly or through other atoms: solvent molecules and counterions are not accepted.
 
-    5. Substituents can be represented by dummy atoms with isotope number corresponding to the number of substituent (or R-groups for ChemAxon SMILES). Other atoms must have zero isotope numbers.
+    5. Substituents can be represented by dummy atoms with the isotope number equal to the number of the substituent (or R-groups for ChemAxon SMILES), e.g. ``[1*]`` for R1. Use isotope labels of other atoms only for real isotopes.
 
     6. Substituents must be monovalent (*may change in the future*) and cannot be bound to the central atom.
 
@@ -42,18 +58,18 @@ SMILES of complex or ligands must satisfy the following conditions:
 
        Example — σ-H₂ at position 6 of an octahedral complex::
 
-           [W]([CO:1])([CO:2])([CO:3])([PH3:4])([PH3:5])<-[*:6]([H])[H]
+           [W](<-[C-:1]#[O+])(<-[C-:2]#[O+])(<-[C-:3]#[O+])(<-[PH3:4])(<-[PH3:5])<-[*:6]([H])[H]
 
        Example — η²-ethylene at position 4 of a square-planar complex::
 
-           [Pt]([Cl:1])([Cl:2])([Cl:3])<-[*:4]([CH2])[CH2]
+           [Pt+2](<-[Cl-:1])(<-[Cl-:2])(<-[Cl-:3])<-[*:4]([CH2])[CH2]
 
 
 ChemAxon Marvin
 ---------------
 
-For those who is familiar with the practical side of chemoinformatics, getting SMILES will not be a problem.
-For others the easiest way is to use the `ChemAxon Marvin`_ chemical editor:
+If you are familiar with cheminformatics tools, getting SMILES will not be a problem.
+Otherwise the easiest way is to use the `ChemAxon Marvin`_ chemical editor:
 
     1. To set map numbers, right click on the atom and select the :guilabel:`map` option.
 

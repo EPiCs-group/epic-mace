@@ -4,8 +4,6 @@ XYZ-files
 
 #%% Imports
 
-from typing import Type
-
 import json, os
 
 from rdkit import Chem
@@ -13,10 +11,64 @@ from rdkit.Chem import AllChem
 from rdkit.Geometry.rdGeometry import Point3D
 
 from ._complex_init_mols import ComplexFromMol
-from ._complex_object import Complex
+from ._smiles_parsing import _ParseSmiles, _LabelBase
 
 
 #%% Functions
+
+def _RestoreMol(mol, symbols, name):
+    '''Renumbers atoms by their map numbers and restores the labels of donor
+    atoms
+    
+    Arguments:
+        mol (Type[Chem.Mol]): molecule in which the map number of an atom is
+            its index in the original molecule
+        symbols (List[str]): expected symbols of atoms; the molecule can have
+            fewer atoms (no hydrogens)
+        name (str): name of the SMILES for the error message
+    
+    Returns:
+        Type[Chem.Mol]: restored molecule
+    '''
+    maps = [atom.GetAtomMapNum() for atom in mol.GetAtoms()]
+    for atom in mol.GetAtoms():
+        atom.SetAtomMapNum(0)
+    mol = Chem.RenumberAtoms(mol, sorted(range(len(maps)), key = lambda i: maps[i]))
+    if any(atom.GetSymbol() != symbol for atom, symbol in zip(mol.GetAtoms(), symbols)):
+        raise ValueError(f'Bad XYZ file: atom numbering in {name} and coordinates block do not match')
+    for atom in mol.GetAtoms():
+        if atom.GetIsotope() and 'DATIVE' in [str(b.GetBondType()) for b in atom.GetBonds()]:
+            atom.SetAtomMapNum(atom.GetIsotope() % _LabelBase)
+    
+    return mol
+
+
+def _CountAddedCpHydrogens(mol, mol3D):
+    '''Returns the number of hydrogens that were added on export to Cp ring
+    atoms: these atoms are anions in mol and neutral in mol3D'''
+    added = 0
+    for atom in mol.GetAtoms():
+        atom3D = mol3D.GetAtomWithIdx(atom.GetIdx())
+        if atom.GetFormalCharge() == -1 and atom3D.GetFormalCharge() == 0:
+            added += 1
+    
+    return added
+
+
+def _DropAddedCpHydrogens(mol, mol3D, n_added):
+    '''Removes the last n_added atoms, the hydrogens added to Cp rings on
+    export, and restores the charges of the ring atoms'''
+    N = mol3D.GetNumAtoms()
+    ed = Chem.EditableMol(mol3D)
+    for idx in range(N - 1, N - n_added - 1, -1):
+        ed.RemoveAtom(idx)
+    mol3D = ed.GetMol()
+    for atom in mol.GetAtoms():
+        mol3D.GetAtomWithIdx(atom.GetIdx()).SetFormalCharge(atom.GetFormalCharge())
+    Chem.SanitizeMol(mol3D)
+    
+    return mol3D
+
 
 def _ReadXYZ(path):
     '''Reads MACE-generated XYZ-file and prepares data for Complex initialization
@@ -31,10 +83,10 @@ def _ReadXYZ(path):
     # read file
     if not os.path.isfile(path):
         raise ValueError('Bad XYZ path: file does not exist')
-    with open(path, 'r') as inpf:
+    with open(path, 'r', encoding = 'utf-8') as inpf:
         text = [_.strip() for _ in inpf.readlines()]
     # first check and split to blocks
-    if not text[0].isdigit():
+    if not text or not text[0].isdigit():
         raise ValueError('Bad XYZ file: the first line must contain the number of atoms')
     N = int(text[0])
     if len(text) < N + 2:
@@ -49,10 +101,8 @@ def _ReadXYZ(path):
         # second line format
         try:
             info = json.loads(chunk[1])
-        except (KeyboardInterrupt, SystemExit):
-            raise
-        except:
-            raise ValueError('Bad XYZ file: second line must be a JSON')
+        except Exception as e:
+            raise ValueError('Bad XYZ file: second line must be a JSON') from e
         if 'geom' not in info:
             raise ValueError('Bad XYZ file: second line must contain geometry of the central atom')
         if 'smiles' not in info or 'smiles3D' not in info or 'smiles3Dx' not in info:
@@ -66,10 +116,8 @@ def _ReadXYZ(path):
         else:
             try:
                 float(info['E'])
-            except (KeyboardInterrupt, SystemExit):
-                raise
-            except:
-                raise ValueError('Bad XYZ file: MM energy must be float')
+            except Exception as e:
+                raise ValueError('Bad XYZ file: MM energy must be float') from e
         info['conf'] = i
         if 'rms' not in info:
             info['rms'] = -1.0
@@ -77,10 +125,18 @@ def _ReadXYZ(path):
         try:
             atoms = [_.split()[0] for _ in chunk[2:2+N]]
             coords = [Point3D(*[float(_) for _ in line.split()[1:4]]) for line in chunk[2:2+N]]
-        except (KeyboardInterrupt, SystemExit):
-            raise
-        except:
-            raise ValueError('Bad XYZ file: cannot read coordinates block')
+        except Exception as e:
+            raise ValueError('Bad XYZ file: cannot read coordinates block') from e
+        # atoms of the block are in the output order: restore the internal one
+        info['order'] = None
+        if isinstance(info.get('numbering'), dict) and 'order' in info['numbering']:
+            order = info['numbering']['order']
+            if not isinstance(order, list) or sorted(order) != list(range(N)):
+                raise ValueError('Bad XYZ file: the order of atoms in the second line must be a permutation of atoms')
+            info['order'] = order
+            inverse = sorted(range(N), key = lambda k: order[k])
+            atoms = [atoms[k] for k in inverse]
+            coords = [coords[k] for k in inverse]
         info['atoms'] = atoms
         info['coords'] = coords
         infos.append(info)
@@ -95,89 +151,34 @@ def _ReadXYZ(path):
             raise ValueError('Bad XYZ file: atoms in coordinates block must be the same for all structures')
         if len(info0['dummies']) != len(info1['dummies']):
             raise ValueError('Bad XYZ file: number of dummies must be equivalent for all structures')
+        if info0['order'] != info1['order']:
+            raise ValueError('Bad XYZ file: the order of atoms must be the same for all structures')
     # check molecules
-    ps = Chem.SmilesParserParams()
-    ps.removeHs = False
-    mol = Chem.MolFromSmiles(info0['smiles'], params = ps)
-    mol3D = Chem.MolFromSmiles(info0['smiles3D'], params = ps)
-    mol3Dx = Chem.MolFromSmiles(info0['smiles3Dx'], params = ps)
+    mol = _ParseSmiles(info0['smiles'], removeHs = False)
+    mol3D = _ParseSmiles(info0['smiles3D'], removeHs = False)
+    mol3Dx = _ParseSmiles(info0['smiles3Dx'], removeHs = False)
     if not mol or not mol3D or not mol3Dx:
         raise ValueError('Bad XYZ file: not readable SMILES')
     if mol3D.GetNumAtoms() != N:
         raise ValueError('Bad XYZ file: number of atoms in molecule and coordinates block do not match')
     if mol3Dx.GetNumAtoms() - mol3D.GetNumAtoms() != int(len(info0['dummies'])/3):
         raise ValueError('Bad XYZ file: bad number of atoms in mol3Dx')
-    # make mol
-    maps = []
-    for atom in mol.GetAtoms():
-        maps.append(atom.GetAtomMapNum())
-        atom.SetAtomMapNum(0)
-    mol = Chem.RenumberAtoms(mol, tuple(zip(*sorted([(j, i) for i, j in enumerate(maps)])))[1])
-    # check mol mapping
-    flag = False
-    for atom in mol.GetAtoms():
-        sym = '*' if atoms[atom.GetIdx()] == 'X' else atoms[atom.GetIdx()]
-        if atom.GetSymbol() != sym:
-            flag = True
-            break
-    if flag:
-        raise ValueError('Bad XYZ file: atom numbering in SMILES and coordinates block do not match')
-    # restore DAs in mol
-    for a in mol.GetAtoms():
-        if not a.GetIsotope():
-            continue
-        if 'DATIVE' not in [str(b.GetBondType()) for b in a.GetBonds()]:
-            continue
-        a.SetAtomMapNum(a.GetIsotope())
-    # make mol3D
-    maps3D = []
-    for atom in mol3D.GetAtoms():
-        maps3D.append(atom.GetAtomMapNum())
-        atom.SetAtomMapNum(0)
-    mol3D = Chem.RenumberAtoms(mol3D, tuple(zip(*sorted([(j, i) for i, j in enumerate(maps3D)])))[1])
-    # check mol3D mapping
-    flag = False
-    for atom in mol3D.GetAtoms():
-        sym = '*' if atoms[atom.GetIdx()] == 'X' else atoms[atom.GetIdx()]
-        if atom.GetSymbol() != sym:
-            flag = True
-            break
-    if flag:
-        raise ValueError('Bad XYZ file: atom numbering in SMILES3D and coordinates block do not match')
-    # restore DAs in mol3D
-    for a in mol3D.GetAtoms():
-        if not a.GetIsotope():
-            continue
-        if 'DATIVE' not in [str(b.GetBondType()) for b in a.GetBonds()]:
-            continue
-        a.SetAtomMapNum(a.GetIsotope())
-    # make mol3Dx
-    maps3Dx = []
-    for atom in mol3Dx.GetAtoms():
-        maps3Dx.append(atom.GetAtomMapNum())
-        atom.SetAtomMapNum(0)
-    mol3Dx = Chem.RenumberAtoms(mol3Dx, tuple(zip(*sorted([(j, i) for i, j in enumerate(maps3Dx)])))[1])
-    # check mol3Dx mapping
-    flag = False
-    for atom in mol3Dx.GetAtoms():
-        if atom.GetIdx() < mol3D.GetNumAtoms():
-            sym = '*' if atoms[atom.GetIdx()] == 'X' else atoms[atom.GetIdx()]
-            if atom.GetSymbol() != sym:
-                flag = True
-                break
-        else:
-            if atom.GetSymbol() != '*':
-                flag = True
-                break
-    if flag:
-        raise ValueError('Bad XYZ file: atom numbering in SMILES3Dx and coordinates block do not match')
-    # restore DAs in mol3Dx
-    for a in mol3Dx.GetAtoms():
-        if not a.GetIsotope():
-            continue
-        if 'DATIVE' not in [str(b.GetBondType()) for b in a.GetBonds()]:
-            continue
-        a.SetAtomMapNum(a.GetIsotope())
+    # restore the internal order of atoms and the labels of donor atoms
+    symbols = ['*' if symbol == 'X' else symbol for symbol in atoms]
+    n_dummies = len(info0['dummies'])//3
+    mol = _RestoreMol(mol, symbols, 'SMILES')
+    mol3D = _RestoreMol(mol3D, symbols, 'SMILES3D')
+    # hydrogens of Cp rings added on export are the last atoms of both
+    # molecules; they are not a part of the complex
+    n_added = _CountAddedCpHydrogens(mol, mol3D)
+    N -= n_added
+    mol3Dx = _RestoreMol(mol3Dx, symbols[:N] + ['*']*n_dummies + symbols[N:], 'SMILES3Dx')
+    if n_added:
+        mol3D = _DropAddedCpHydrogens(mol, mol3D, n_added)
+        mol3Dx = _DropAddedCpHydrogens(mol, mol3Dx, n_added)
+        for info in infos:
+            info['atoms'] = info['atoms'][:N]
+            info['coords'] = info['coords'][:N]
     # final checks
     if Chem.MolToSmiles(mol, canonical = False) != Chem.MolToSmiles(Chem.RemoveHs(mol3D), canonical = False):
         raise ValueError('Bad XYZ file: SMILES and SMILES3D do not match')
@@ -200,13 +201,15 @@ def ComplexFromXYZFile(path):
         X = ComplexFromMol(mol, infos[0]['geom'])
     except ValueError as e:
         raise ValueError('Bad XYZ file: unsuccessful SMILES to Complex conversion: ' + e.args[0])
-    except (KeyboardInterrupt, SystemExit):
-        raise
-    except:
-        raise ValueError('Bad XYZ file: unknown error during SMILES to Complex conversion')
+    except Exception as e:
+        raise ValueError('Bad XYZ file: unknown error during SMILES to Complex conversion') from e
     # check stereo info
     if X.err_init:
         raise ValueError('Bad XYZ file: SMILES does not contain enough stereo information')
+    # the complex keeps the order of atoms and the description of the file
+    if infos[0]['order'] is not None:
+        meta = {key: infos[0][key] for key in ('numbering', 'stereo', 'iupac', 'trex') if key in infos[0]}
+        X._imported_meta = {'order': infos[0]['order'], 'meta': meta}
     # preset embedding
     X.mol3D = mol3D
     X.mol3Dx = mol3Dx

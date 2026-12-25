@@ -1,0 +1,2 @@
+name,iso,iupac,skew_line,ligand_stereo,iupac_status,iupac_reason,trex,trex_status,trex_reason,family_code,equivalent_codes,mirror_code,chiral,mirror_dropped,rule_flags,n_confs,E_min,E_rel,failure,file
+PtCl2_NxN_trans_off,0,SP-4-2,,,assigned,,"Pt{+2} | L=[ SMILES:NCCOCCOCCOCCOCCN, SMILES:[Cl-], SMILES:[Cl-] ] | MAP:{ (1:1, 2:1), (1:16, 3:1) }",verified,,SP:1234,SP:1234;SP:1243,SP:1234,False,False,,10,82.40,0.00,,PtCl2_NxN_trans_off/PtCl2_NxN_trans_off_iso0.xyz

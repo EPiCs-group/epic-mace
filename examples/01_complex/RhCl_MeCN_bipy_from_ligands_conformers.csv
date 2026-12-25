@@ -1,0 +1,2 @@
+name,iso,iupac,trex,family_code,file,frame,conf,E,iupac_verified
+RhCl_MeCN_bipy_from_ligands,0,SP-4-3,"Rh{+1} | L=[ SMILES:c1ccc(-c2ccccn2)nc1, SMILES:[Cl-], SMILES:CC#N ] | MAP:{ (1:10, 2:1), (1:11, 3:3) }",SP:1234,RhCl_MeCN_bipy_from_ligands/RhCl_MeCN_bipy_from_ligands_iso0.xyz,0,0,72.66,True

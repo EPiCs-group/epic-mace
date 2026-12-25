@@ -1,0 +1,3 @@
+name,iso,iupac,trex,family_code,file,frame,conf,E,iupac_verified
+FeCl_carboxy2N3,0,OC-6-46-A,"Fe{+3} | L=[ SMILES:NCCC(CC(=O)[O-])N(CCN)CC(=O)[O-], SMILES:[Cl-] ] | MAP:{ (1:1, 1:16), (1:8, 1:12), (1:9, 2:1) } | G:O | X:@@",OH:123546,FeCl_carboxy2N3/FeCl_carboxy2N3_iso0.xyz,0,0,155.98,True
+FeCl_carboxy2N3,1,OC-6-43-C,"Fe{+3} | L=[ SMILES:NCCC(CC(=O)[O-])N(CCN)CC(=O)[O-], SMILES:[Cl-] ] | MAP:{ (1:1, 1:12), (1:8, 1:16), (1:9, 2:1) } | G:O | X:@",OH:124356,FeCl_carboxy2N3/FeCl_carboxy2N3_iso1.xyz,0,0,151.23,True

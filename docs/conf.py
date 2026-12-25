@@ -12,13 +12,15 @@
 import sys, os
 sys.path.insert(0, os.path.abspath('../'))
 
+import mace
+
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
 project = 'epic-mace'
-copyright = '2023, Ivan Yu. Chernyshov'
-author = 'Ivan Yu. Chernyshov'
-release = '0.5.0'
+copyright = '2023, Ivan Yu. Chernyshov, Evgeny A. Pidko'
+author = 'Ivan Yu. Chernyshov, Evgeny A. Pidko'
+release = mace.__version__
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
@@ -43,7 +45,7 @@ exclude_patterns = []
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
 html_theme = 'sphinx_rtd_theme'
-html_static_path = ['_static']
+html_static_path = []
 
 html_theme_options = {
     'logo_only': False,
@@ -54,6 +56,8 @@ html_favicon = 'source/images/mace_favicon.png'
 
 # -- Options for exts ----------------------------------------------
 
+# notebooks are shown as they are saved
+nbsphinx_execute = 'never'
 # myst-nb
 nb_execution_mode = "off"
 nb_execution_cache_path = "source/notebooks/cache"

@@ -3,15 +3,14 @@
 Haptic and sigma complexes
 ==========================
 
-.. note::
-
-    This feature is available from version 0.6.0 onwards.
-
 **epic-mace** supports η²–η⁶ haptic ligands (pi-complexes) and σ-bound
 two-electron donors such as σ-H₂ (Kubas-type) complexes. They are encoded
-using a **centroid dummy atom** in SMILES, and they work within the existing
-octahedral (``OH``), square-planar (``SP``), and sandwich (``SAN``) geometry
-frameworks without any changes to stereomer generation or 3D embedding workflows.
+using a **centroid dummy atom** in SMILES. The centroid takes one position of the
+coordination polyhedron, so haptic ligands can be combined with every geometry:
+octahedral (``OH``), square-planar (``SP``), tetrahedral (``TET``, also for
+half-sandwich complexes), sandwich (``SAN``) and the others.
+As for any other ligand, every bond to the metal is written as a dative bond
+(``<-``), and charges are written explicitly.
 
 
 Background
@@ -47,13 +46,13 @@ SMILES encoding
 ---------------
 
 The centroid atom is written as ``[*:N]`` where ``N`` is the coordination
-position (1–6 for ``OH``, 1–4 for ``SP``). The dative bond goes **from the
+position (1–6 for ``OH``, 1–4 for ``SP`` and ``TET``). The dative bond goes **from the
 centroid to the metal**, just like any other donor atom. The haptic atoms are
 attached to the centroid with ordinary single bonds.
 
 General pattern::
 
-    [Metal]([other-ligands...])<-[*:N](haptic-atom₁)(haptic-atom₂)...
+    [Metal](<-[other-ligands...])<-[*:N](haptic-atom₁)(haptic-atom₂)...
 
 The hapticity η is usually determined automatically by counting the non-metal
 neighbours of the centroid atom. For Cp/Cp*/arene-style ligands, a centroid
@@ -74,13 +73,14 @@ molecule. The H₂ centroid occupies position 6:
 
     from mace import Complex
 
-    smiles = "[W]([CO:1])([CO:2])([CO:3])([PH3:4])([PH3:5])<-[*:6]([H])[H]"
+    smiles = "[W](<-[C-:1]#[O+])(<-[C-:2]#[O+])(<-[C-:3]#[O+])(<-[PH3:4])(<-[PH3:5])<-[*:6]([H])[H]"
     c = Complex(smiles, "OH")
     c.AddConformer()
 
 The two H atoms are attached to the centroid; the force field pins the
-centroid 1.85 Å from W and each H atom 0.55 Å from the centroid (≈ half the
-free H–H bond length).
+centroid 1.85 Å from W and each H atom 0.55 Å from the centroid (an H–H
+distance of 1.10 Å; it is 0.74 Å in free H₂ and roughly 0.8–1.0 Å in Kubas
+complexes, so optimize the structure before using it).
 
 η²-alkene (Zeise's salt type, SP)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -89,7 +89,7 @@ Square-planar Pt(II) complex with one η²-ethylene ligand:
 
 .. code-block:: python
 
-    smiles = "[Pt]([Cl:1])([Cl:2])([Cl:3])<-[*:4]([CH2])[CH2]"
+    smiles = "[Pt+2](<-[Cl-:1])(<-[Cl-:2])(<-[Cl-:3])<-[*:4]([CH2])[CH2]"
     c = Complex(smiles, "SP")
     c.AddConformer()
 
@@ -98,28 +98,33 @@ Square-planar Pt(II) complex with one η²-ethylene ligand:
 
 .. code-block:: python
 
-    smiles = "[Pd]([Cl:1])([Cl:2])<-[*:3]([CH2])[CH][CH2]"
+    smiles = "[Pd+2](<-[Cl-:1])(<-[Cl-:2])<-[*:3]([CH2])([CH])[CH2]"
     c = Complex(smiles, "SP")
-
-η⁵-cyclopentadienyl (half-sandwich, OH)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-An octahedral Rh complex with a Cp ring occupying one coordination position
-and five classical ligands in the remaining positions:
-
-.. code-block:: python
-
-    smiles = "[Rh]([CO:1])([CO:2])([CO:3])([Cl:4])([Cl:5])<-[*:6]1[cH][cH][cH][cH][cH]1"
-    c = Complex(smiles, "OH")
     c.AddConformer()
 
-η⁶-arene (SP)
-~~~~~~~~~~~~~~
+All three allyl carbons are attached to the centroid; the central carbon is
+recognised from the bonds between them.
+
+η⁵-cyclopentadienyl (piano stool, TET)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The piano-stool complex CpMn(CO)₃: the Cp centroid occupies one corner of a
+tetrahedron and the three carbonyls the others. The centroid is bonded to
+one ring carbon, and the ring is recognised automatically:
 
 .. code-block:: python
 
-    smiles = "[Ru]([Cl:1])([Cl:2])([Cl:3])<-[*:4]1[cH][cH][cH][cH][cH][cH]1"
-    c = Complex(smiles, "SP")
+    smiles = "[Mn+](<-[C-:2]#[O+])(<-[C-:3]#[O+])(<-[C-:4]#[O+])<-[*:1][C-]1C=CC=C1"
+    c = Complex(smiles, "TET")
+    c.AddConformer()
+
+η⁶-arene (piano stool, TET)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. code-block:: python
+
+    smiles = "[Ru+2](<-[Cl-:2])(<-[Cl-:3])(<-[NH3:4])<-[*:1]c1ccccc1"
+    c = Complex(smiles, "TET")
     c.AddConformer()
 
 
@@ -132,9 +137,14 @@ equivalence logic is unchanged. For example:
 
 .. code-block:: python
 
-    smiles = "[Rh]([CO:1])([CO:2])([CO:3])<-[*:4][cH][cH][cH][cH][cH]"
-    c = Complex(smiles, "OH")
+    from mace import ComplexFromLigands
+
+    ligands = ["[*:1][C-]1C=CC=C1", "[C-:1]#[O+]", "[NH3:1]", "[Cl-:1]"]
+    c = ComplexFromLigands(ligands, "[Ru+2]", "TET")
     stereomers = c.GetStereomers(regime="CA", dropEnantiomers=True)
+
+This half-sandwich complex is chiral at the metal; with
+``dropEnantiomers=False`` both enantiomers are returned.
 
 
 Default distance parameters
@@ -165,13 +175,15 @@ with metal identity and oxidation state.
 +-------------+-------+----------------------------------------------+
 | Hapticity η | Value | Geometric basis                              |
 +=============+=======+==============================================+
-| η²          | 0.55  | ≈ half H–H or half C=C bond                  |
+| η² (H₂)     | 0.55  | half of a stretched H–H bond                 |
++-------------+-------+----------------------------------------------+
+| η² (C–C)    | 0.67  | half of a C=C bond                           |
 +-------------+-------+----------------------------------------------+
 | η³          | 1.20  | allyl half-width                             |
 +-------------+-------+----------------------------------------------+
 | η⁴          | 1.15  | diene half-width                             |
 +-------------+-------+----------------------------------------------+
-| η⁵          | 1.21  | Cp ring radius (R = 0.851 × C–C, C–C = 1.40)|
+| η⁵          | 1.21  | Cp ring radius (0.851 × C–C, C–C = 1.40)     |
 +-------------+-------+----------------------------------------------+
 | η⁶          | 1.40  | arene ring radius (R = C–C = 1.40)           |
 +-------------+-------+----------------------------------------------+
@@ -183,9 +195,9 @@ before creating the object:
 
     from mace import Complex
 
-    # Tighten M-centroid distance for a W(0) σ-H₂ complex
+    # Tighten the M-centroid distance for a W(0) σ-H₂ complex
     Complex._HapticDist[2] = 1.78
-    c = Complex("[W]([CO:1])([CO:2])([CO:3])([PH3:4])([PH3:5])<-[*:6]([H])[H]", "OH")
+    c = Complex("[W](<-[C-:1]#[O+])(<-[C-:2]#[O+])(<-[C-:3]#[O+])(<-[PH3:4])(<-[PH3:5])<-[*:6]([H])[H]", "OH")
 
 
 Known limitations
@@ -199,10 +211,10 @@ Known limitations
 - **Full sandwiches (ferrocene-type)** are supported through the ``SAN``
   geometry, with two opposed haptic centroids around the metal.
 
-- **Piano-stool [(η⁵-Cp)ML₃] complexes** are handled with the ``OH`` geometry
-  by placing the Cp centroid at one position and the three L ligands at three
-  of the remaining five positions (with two dummy-filled positions). A dedicated
-  ``HS`` (half-sandwich) geometry type is planned.
+- **Piano-stool complexes** [(η⁵-Cp)ML₃] are built with the ``TET`` geometry. Its
+  ideal L–M–L angles are 109.5°, larger than in real three-legged piano stools
+  (about 90–95°). The ``OH`` geometry with two empty positions is accepted too,
+  but it can put two of the three legs trans to each other.
 
 - **Substituents on haptic ligands** (e.g. methylated Cp) are fully supported —
   just attach them to the ring carbon atoms in the normal way.

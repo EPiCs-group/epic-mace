@@ -1,0 +1,4 @@
+name,iso,iupac,trex,family_code,file,frame,conf,E,iupac_verified
+PtCl2_NxN_trans_off,0,SP-4-2,"Pt{+2} | L=[ SMILES:NCCOCCOCCOCCOCCN, SMILES:[Cl-], SMILES:[Cl-] ] | MAP:{ (1:1, 2:1), (1:16, 3:1) }",SP:1234,PtCl2_NxN_trans_off/PtCl2_NxN_trans_off_iso0.xyz,0,0,82.40,True
+PtCl2_NxN_trans_off,0,SP-4-2,"Pt{+2} | L=[ SMILES:NCCOCCOCCOCCOCCN, SMILES:[Cl-], SMILES:[Cl-] ] | MAP:{ (1:1, 2:1), (1:16, 3:1) }",SP:1234,PtCl2_NxN_trans_off/PtCl2_NxN_trans_off_iso0.xyz,1,2,83.83,True
+PtCl2_NxN_trans_off,0,SP-4-2,"Pt{+2} | L=[ SMILES:NCCOCCOCCOCCOCCN, SMILES:[Cl-], SMILES:[Cl-] ] | MAP:{ (1:1, 2:1), (1:16, 3:1) }",SP:1234,PtCl2_NxN_trans_off/PtCl2_NxN_trans_off_iso0.xyz,2,5,91.65,True

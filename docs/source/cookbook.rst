@@ -3,11 +3,9 @@
 Package cookbook
 ================
 
-MACE is an open source toolkit for the automated screening and discovery of octahedral and square-planar mononuclear complexes. 
-The software generates all possible configurations for square-planar and octahedral metal complexes and atomic 3D coordinates suitable for quantum-chemical computations. 
-It supports ligands of high complexity and can be used for the development of a massive computational pipelines aimed at solving problems of homogenious catalysis.
-
-This document showcases the main features of MACE and provides example recipes of how to carry out particular tasks using the available functionality.
+These notebooks show the main features of the Python package and how to carry out particular tasks with it.
+An interactive notebook that goes through the whole workflow for your own complex is
+`examples/generate_complexes.ipynb <https://github.com/EPiCs-group/epic-mace/blob/master/examples/generate_complexes.ipynb>`_.
 
 .. nbgallery::
    

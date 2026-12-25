@@ -1,0 +1,16 @@
+14
+{"conf": 0, "E": 78.26, "rms": -1.0, "geom": "SP", "total_charge": 0, "CA_charge": 2, "smiles": "[CH2][1*:1]([CH2:2])->[Pt+2:3](<-[2Cl-:4])(<-[3NH3:5])<-[4Cl-:6]", "smiles3D": "[C]([1*:1]([C:2]([H:9])[H:10])->[Pt+2:3](<-[2Cl-:4])(<-[3N:5]([H:11])([H:12])[H:13])<-[4Cl-:6])([H:7])[H:8]", "smiles3Dx": "[C]([1*:1]([C:2]([H:9])[H:10])->[Pt+2:3](<-[2Cl-:4])(<-[3N:5]([H:11])([H:12])[H:13])(<-[4Cl-:6])(<-[*:14])<-[*:15])([H:7])[H:8]", "dummies": [-0.730964097778001, 0.8624397621637776, 1.4811821501656863, 0.730964438142407, -0.8624406459048652, -1.481180481816504], "numbering": {"scheme": "template-1", "order": [3, 5, 4, 6, 1, 0, 2, 11, 12, 13, 7, 8, 9, 10], "n_core": 14, "n_donors": 4, "sites": [], "ambiguous": [], "n_generated": 0}, "stereo": {"family_code": "SP:1243", "equivalent_codes": ["SP:1243"], "mirror_code": "SP:1243", "chiral": false, "mirror_dropped": false, "canonical": true}, "iupac": {"polyhedral_symbol": null, "configuration_index": null, "chirality_symbol": null, "descriptor": null, "skew_line": null, "priorities": null, "primes_by_convention": null, "ligands": [], "status": "unsupported", "reason": "haptic ligands are not supported", "reference": "IUPAC Recommendations 2005 (Red Book), Section IR-9.3", "verified": null, "unlabelled_atoms": [], "text": null}, "trex": {"string": null, "status": "unsupported", "reason": "haptic ligands are not exported", "package_version": "0.1.0", "package_revision": "66dc90d38406790df75b2a11d0d6ffb6ae5b5802", "tested_revision": "66dc90d38406790df75b2a11d0d6ffb6ae5b5802"}}
+Pt     0.0000     0.0000     0.0000
+N     -1.8099    -0.8743    -0.3836
+Cl    -0.6587     1.8087    -1.3835
+Cl     0.5395    -1.8717     1.3509
+X      1.6645     0.8044     0.3533
+C      1.9696     0.4597    -0.2443
+C      1.3775     1.1578     0.9546
+H     -2.5372    -0.1431    -0.5473
+H     -1.7418    -1.4814    -1.2307
+H     -2.1092    -1.4575     0.4291
+H      2.5245    -0.5244    -0.2886
+H      2.0798     0.8409    -1.3031
+H      0.9307     2.1943     1.0219
+H      1.3752     0.8287     2.0364

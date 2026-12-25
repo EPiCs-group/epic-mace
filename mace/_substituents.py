@@ -4,8 +4,6 @@ preserving tetrahedral symmetry
 
 #%% Imports
 
-from typing import Type
-
 from rdkit import Chem
 
 
@@ -17,7 +15,7 @@ def _BondByDummies(mol, idx1, idx2):
     Arguments:
         mol (Type[Chem.Mol]): RDKit molecule object
         idx1 (int): index of the first dummy atom
-        idx2 (int): index of the seconf dummy atom
+        idx2 (int): index of the second dummy atom
     
     Returns:
         Type[Chem.Mol]: RDKit molecule
@@ -44,7 +42,7 @@ def _BondByDummies(mol, idx1, idx2):
                 i1, i2 = b.GetStereoAtoms()
                 if i1 == idx:
                     bonds.append( (b.GetBeginAtomIdx(), b.GetEndAtomIdx(), idx_n, i2, b.GetStereo()) )
-                elif i2 == idx1:
+                elif i2 == idx:
                     bonds.append( (b.GetBeginAtomIdx(), b.GetEndAtomIdx(), i1, idx_n, b.GetStereo()) )
     # edit mol
     ed = Chem.EditableMol(mol)
@@ -57,6 +55,12 @@ def _BondByDummies(mol, idx1, idx2):
         bond = mol.GetBondBetweenAtoms(a1_idx, a2_idx)
         bond.SetStereoAtoms(i, j)
         bond.SetStereo(bs)
+    # The bond to the removed dummy carried one of the two direction marks of
+    # the double bond. Without it RDKit drops the E/Z label when the molecule
+    # is written or its stereo is re-perceived, so restore the marks from the
+    # stereo label set above.
+    if bonds:
+        Chem.SetDoubleBondNeighborDirections(mol)
     Chem.SanitizeMol(mol)
     
     return mol
@@ -69,7 +73,7 @@ def _CheckSubs(Rs):
         Rs (dict): substituent name => RDKit molecule
     '''
     for name, mol in Rs.items():
-        if name[0] != 'R' or not name[1:].isdigit():
+        if name[:1] != 'R' or not name[1:].isdigit():
             raise ValueError(f'Bad substituent\'s name: {name}')
         dummies = [_ for _ in mol.GetAtoms() if _.GetSymbol() == '*']
         smiles = Chem.MolToSmiles(mol)
@@ -79,13 +83,32 @@ def _CheckSubs(Rs):
             raise ValueError(f'Bad {name} substituent\'s SMILES: {smiles}\n Substituent\'s dummy must be bonded to exactly one atom by single bond')
         if str(dummies[0].GetBonds()[0].GetBondType()) != 'SINGLE':
             raise ValueError(f'Bad {name} substituent\'s SMILES: {smiles}\n Substituent\'s dummy must be bonded to exactly one atom by single bond')
-        dummies[0].SetIsotope(int(name[1:]))
     
     return None
 
 
+def _FindSites(mol):
+    '''Finds R-sites of the molecule: dummy or hydrogen atoms with isotopic
+    labels that are not donor atoms
+    
+    Arguments:
+        mol (Type[Chem.Mol]): RDKit molecule object
+    
+    Returns:
+        List[Tuple[int, str]]: index of the atom and the name of the
+            substituent ("R1", "R2", etc.) for each site
+    '''
+    sites = []
+    for atom in mol.GetAtoms():
+        if atom.GetAtomicNum() in (0, 1) and atom.GetIsotope() and not atom.GetAtomMapNum():
+            if 'DATIVE' not in [str(_.GetBondType()) for _ in atom.GetBonds()]:
+                sites.append( (atom.GetIdx(), f'R{atom.GetIsotope()}') )
+    
+    return sites
+
+
 def AddSubsToMol(mol, Rs):
-    '''Adds susbtituents to the molecule
+    '''Adds substituents to the molecule
     
     Arguments:
         mol (Type[Chem.Mol]): RDKit molecule object, containing dummy atoms
@@ -101,29 +124,27 @@ def AddSubsToMol(mol, Rs):
     # check Rs
     _CheckSubs(Rs)
     # get number and type of Rs
-    needed_Rs = []
+    needed_Rs = _FindSites(mol)
+    # mark the origin of atoms (used for the reference atom numbering)
+    mol = Chem.Mol(mol)
     for atom in mol.GetAtoms():
-        if atom.GetAtomicNum() in (0, 1) and atom.GetIsotope() and not atom.GetAtomMapNum():
-            if 'DATIVE' not in [str(_.GetBondType()) for _ in atom.GetBonds()]:
-                needed_Rs.append( (atom.GetIdx(), f'R{atom.GetIsotope()}') )
+        atom.SetIntProp('_MACE_core', atom.GetIdx())
     # check Rs existence
     absent = set([_[1] for _ in needed_Rs]).difference(set(Rs.keys()))
     if absent:
         addend = 's' if len(absent) > 1 else ''
-        absent = ','.join(absent)
+        absent = ', '.join(sorted(absent))
         raise ValueError(f'No {absent} substituent{addend} found in list of Rs')
     # add Rs
-    N = mol.GetNumAtoms()
     drop = []
-    for idx1, R in needed_Rs:
-        mol = Chem.CombineMols(mol, Rs[R])
-        # find dummie's index in sub
-        idx2 = None
-        for i in range(N, mol.GetNumAtoms()):
-            atom = mol.GetAtomWithIdx(i)
-            if atom.GetSymbol() == '*' and atom.GetIsotope() == int(R[1:]):
-                idx2 = atom.GetIdx()
-                break
+    for site, (idx1, R) in enumerate(needed_Rs):
+        sub = Chem.Mol(Rs[R])
+        for atom in sub.GetAtoms():
+            atom.SetIntProp('_MACE_site', site)
+            atom.SetIntProp('_MACE_sub', atom.GetIdx())
+        # index of the dummy atom of sub in the combined molecule
+        idx2 = mol.GetNumAtoms() + [atom.GetSymbol() for atom in sub.GetAtoms()].index('*')
+        mol = Chem.CombineMols(mol, sub)
         # create bond
         mol = _BondByDummies(mol, idx1, idx2)
         mol.GetAtomWithIdx(idx1).SetIsotope(0)

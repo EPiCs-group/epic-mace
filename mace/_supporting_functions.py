@@ -2,8 +2,6 @@
 
 #%% Imports
 
-from typing import Type, List
-
 from copy import deepcopy
 
 from rdkit import Chem
