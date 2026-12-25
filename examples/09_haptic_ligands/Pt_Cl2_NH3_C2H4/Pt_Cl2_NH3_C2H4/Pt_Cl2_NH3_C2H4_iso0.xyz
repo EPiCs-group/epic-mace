@@ -1,0 +1,16 @@
+14
+{"conf": 0, "E": 78.33, "rms": -1.0, "geom": "SP", "total_charge": 0, "CA_charge": 2, "smiles": "[CH2][1*:1]([CH2:2])->[Pt+2:3](<-[2NH3:4])(<-[3Cl-:5])<-[4Cl-:6]", "smiles3D": "[C]([1*:1]([C:2]([H:9])[H:10])->[Pt+2:3](<-[2N:4]([H:11])([H:12])[H:13])(<-[3Cl-:5])<-[4Cl-:6])([H:7])[H:8]", "smiles3Dx": "[C]([1*:1]([C:2]([H:9])[H:10])->[Pt+2:3](<-[2N:4]([H:11])([H:12])[H:13])(<-[3Cl-:5])(<-[4Cl-:6])(<-[*:14])<-[*:15])([H:7])[H:8]", "dummies": [-0.06806296868605925, -0.5779121899266996, 1.7701401623785273, 0.0680626584287911, 0.5779127425607182, -1.7701393923348914], "numbering": {"scheme": "template-1", "order": [3, 4, 5, 6, 1, 0, 2, 11, 12, 13, 7, 8, 9, 10], "n_core": 14, "n_donors": 4, "sites": [], "ambiguous": [], "n_generated": 0}, "stereo": {"family_code": "SP:1234", "equivalent_codes": ["SP:1234", "SP:1324"], "mirror_code": "SP:1234", "chiral": false, "mirror_dropped": false, "canonical": true}, "iupac": {"polyhedral_symbol": null, "configuration_index": null, "chirality_symbol": null, "descriptor": null, "skew_line": null, "priorities": null, "primes_by_convention": null, "ligands": [], "status": "unsupported", "reason": "haptic ligands are not supported", "reference": "IUPAC Recommendations 2005 (Red Book), Section IR-9.3", "verified": null, "unlabelled_atoms": [], "text": null}, "trex": {"string": null, "status": "unsupported", "reason": "haptic ligands are not exported", "package_version": "0.1.0", "package_revision": "66dc90d38406790df75b2a11d0d6ffb6ae5b5802", "tested_revision": "66dc90d38406790df75b2a11d0d6ffb6ae5b5802"}}
+Pt     0.0000     0.0000     0.0000
+N      0.3099     1.9356     0.6436
+Cl    -2.3073     0.4435     0.0554
+Cl    -0.5397    -2.1860    -0.7347
+X      1.8464    -0.3707    -0.0506
+C      1.8895    -0.1145    -0.7589
+C      1.8205    -0.6504     0.6497
+H     -0.1998     2.1006     1.5401
+H      1.3267     2.1125     0.8019
+H     -0.0392     2.6109    -0.0726
+H      1.6803    -0.6440    -1.7353
+H      2.2794     0.8862    -1.1136
+H      1.8874    -0.1038     1.6360
+H      1.8021    -1.7319     0.9825

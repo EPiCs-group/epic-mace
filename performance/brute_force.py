@@ -1,5 +1,12 @@
-'''
-Tests MACE code
+'''Benchmark of the stereomer search and 3D generation on the ligands
+extracted from the CSD (see README.ipynb). Run it from this directory:
+
+    python brute_force.py
+
+It writes xyz-files to outputs/OH_CO and outputs/SP_CO and the tables
+outputs/logs/OH_CO_temp.csv and SP_CO_temp.csv. The files that are in
+outputs/ were generated in 2023 for the paper (RDKit 2020.09); the current
+version of the package does not reproduce their numbers exactly.
 '''
 
 #%% Imports
@@ -13,8 +20,8 @@ from mace import ComplexFromLigands
 
 def read_ligands(path):
     '''
-    Reads and systemize CSD ligands info (duct taping pandas
-    and minimizing required libs)
+    Reads the table of CSD ligands (without pandas, to keep the
+    requirements minimal)
     '''
     # read file
     with open(path, 'r') as inpf:
@@ -98,7 +105,7 @@ for i, (basename, n, ligands, params, subdir) in enumerate(systems):
             X.AddConformers(numConfs = numConfs, maxAttempts = maxAttempts)
         except (SystemExit, KeyboardInterrupt):
             raise
-        except:
+        except Exception:
             result['err'] += 1
             continue
         if X.GetNumConformers() == 0:

@@ -1,0 +1,2 @@
+name,iso,iupac,skew_line,ligand_stereo,iupac_status,iupac_reason,trex,trex_status,trex_reason,family_code,equivalent_codes,mirror_code,chiral,mirror_dropped,rule_flags,n_confs,E_min,E_rel,failure,file
+RuCl3_terpy_mer_on,0,OC-6-21,,,assigned,,"Ru{+3} | L=[ SMILES:c1ccc(-c2cccc(-c3ccccn3)n2)nc1, SMILES:[Cl-], SMILES:[Cl-], SMILES:[Cl-] ] | MAP:{ (1:15, 1:17), (1:16, 2:1), (3:1, 4:1) } | G:O",verified,,OH:124356,OH:124356;OH:124536;OH:126354;OH:126534;OH:162354;OH:162534,OH:124356,False,False,,1,60.43,0.00,,RuCl3_terpy_mer_on/RuCl3_terpy_mer_on_iso0.xyz

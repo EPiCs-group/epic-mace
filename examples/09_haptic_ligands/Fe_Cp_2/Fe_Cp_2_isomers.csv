@@ -1,0 +1,2 @@
+name,iso,iupac,skew_line,ligand_stereo,iupac_status,iupac_reason,trex,trex_status,trex_reason,family_code,equivalent_codes,mirror_code,chiral,mirror_dropped,rule_flags,n_confs,E_min,E_rel,failure,file
+Fe_Cp_2,0,,,,unsupported,descriptors of the geometry SAN are not implemented,,unsupported,haptic ligands are not exported,SAN:12,SAN:12,SAN:12,False,False,,8,77.48,0.00,,Fe_Cp_2/Fe_Cp_2_iso0.xyz

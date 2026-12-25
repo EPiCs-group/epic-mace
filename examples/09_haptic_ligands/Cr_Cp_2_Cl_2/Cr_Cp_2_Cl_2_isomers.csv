@@ -1,0 +1,2 @@
+name,iso,iupac,skew_line,ligand_stereo,iupac_status,iupac_reason,trex,trex_status,trex_reason,family_code,equivalent_codes,mirror_code,chiral,mirror_dropped,rule_flags,n_confs,E_min,E_rel,failure,file
+Cr_Cp_2_Cl_2,0,,,,unsupported,haptic ligands are not supported,,unsupported,haptic ligands are not exported,TET:1234,TET:1234;TET:1243,TET:1234,False,False,,10,90.62,0.00,,Cr_Cp_2_Cl_2/Cr_Cp_2_Cl_2_iso0.xyz

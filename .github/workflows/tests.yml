@@ -1,0 +1,91 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    # pull requests from a branch of this repository are tested by the push
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    name: RDKit ${{ matrix.rdkit }} / Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the oldest supported versions
+          - python: "3.7"
+            rdkit: "2020.09"
+          # the current RDKit release
+          - python: "3.12"
+            rdkit: "latest"
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set RDKit requirement
+        run: |
+          if [ "${{ matrix.rdkit }}" = "latest" ]; then
+            echo "RDKIT_SPEC=rdkit" >> "$GITHUB_ENV"
+          else
+            echo "RDKIT_SPEC=rdkit=${{ matrix.rdkit }}" >> "$GITHUB_ENV"
+          fi
+
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: mace
+          create-args: >-
+            python=${{ matrix.python }}
+            ${{ env.RDKIT_SPEC }}
+            numpy
+            pyyaml
+            pytest
+            pytest-xdist
+          condarc: |
+            channels:
+              - conda-forge
+
+      - name: Install epic-mace
+        run: python -m pip install --no-deps .
+
+      # optional dependency: exchange with the T-REX notation. The package
+      # needs Python >= 3.9 and pins another RDKit release, so it is installed
+      # without its dependencies, at the revision the adapter was tested with
+      - name: Install trex
+        if: matrix.rdkit == 'latest'
+        run: |
+          python -m pip install "pydantic>=2" networkx typer ruamel.yaml
+          python -m pip install --no-deps "git+https://github.com/KevlishviliGroup/trex@66dc90d38406790df75b2a11d0d6ffb6ae5b5802"
+          python -c "import mace._trex as t; assert t._Available(), t._ImportError; print('trex', t._InstalledRevision())"
+
+      # optional dependencies: the GUI and the ASE interface used for UMA
+      # (UMA itself is not installed: it needs a model download with a licence)
+      - name: Install GUI dependencies
+        if: matrix.rdkit == 'latest'
+        run: python -m pip install "streamlit>=1.50" py3Dmol "ase>=3.26"
+
+      - name: Versions
+        run: python -c "import sys, rdkit; print(sys.version); print('RDKit', rdkit.__version__)"
+
+      # outside of the repository, to test the installed package
+      - name: Run the command-line tools
+        run: |
+          cd "$RUNNER_TEMP"
+          epic-mace-quickstart
+          epic-mace ./ --name PtCl2N2 --geom SP --CA "[Pt+2]" --ligands "[NH3:1]" "[NH3:1]" "[Cl-:1]" "[Cl-:1]"
+          test "$(ls PtCl2N2/*.xyz | wc -l)" -eq 2
+
+      - name: Run tests
+        run: python -m pytest -n auto --dist loadscope

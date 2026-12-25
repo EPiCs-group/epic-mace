@@ -1,0 +1,16 @@
+14
+{"conf": 0, "E": -0.27, "rms": -1.0, "geom": "OH", "total_charge": 0, "CA_charge": 0, "smiles": "[W](<-[2C-:1]#[O+:2])(<-[3C-:3]#[O+:4])(<-[4C-:5]#[O+:6])(<-[5C-:7]#[O+:8])(<-[6C-:9]#[O+:10])<-[1*:11]([H:12])[H:13]", "smiles3D": "[W](<-[2C-:1]#[O+:2])(<-[3C-:3]#[O+:4])(<-[4C-:5]#[O+:6])(<-[5C-:7]#[O+:8])(<-[6C-:9]#[O+:10])<-[1*:11]([H:12])[H:13]", "smiles3Dx": "[W](<-[2C-:1]#[O+:2])(<-[3C-:3]#[O+:4])(<-[4C-:5]#[O+:6])(<-[5C-:7]#[O+:8])(<-[6C-:9]#[O+:10])<-[1*:11]([H:12])[H:13]", "dummies": [], "numbering": {"scheme": "template-1", "order": [0, 9, 1, 7, 5, 3, 11, 10, 2, 8, 6, 4, 12, 13], "n_core": 14, "n_donors": 6, "sites": [], "ambiguous": [], "n_generated": 0}, "stereo": {"family_code": "OH:123456", "equivalent_codes": ["OH:123456", "OH:123465", "OH:123546", "OH:123564", "OH:123645", "OH:123654", "OH:124356", "OH:124365", "OH:124536", "OH:124563", "OH:124635", "OH:124653", "OH:125346", "OH:125364", "OH:125436", "OH:125463", "OH:125634", "OH:125643", "OH:126345", "OH:126354", "OH:126435", "OH:126453", "OH:126534", "OH:126543", "OH:162345", "OH:162354", "OH:162435", "OH:162453", "OH:162534", "OH:162543"], "mirror_code": "OH:123456", "chiral": false, "mirror_dropped": null, "canonical": true}, "iupac": {"polyhedral_symbol": null, "configuration_index": null, "chirality_symbol": null, "descriptor": null, "skew_line": null, "priorities": null, "primes_by_convention": null, "ligands": [], "status": "unsupported", "reason": "haptic ligands are not supported", "reference": "IUPAC Recommendations 2005 (Red Book), Section IR-9.3", "verified": null, "unlabelled_atoms": [], "text": null}, "trex": {"string": null, "status": "unsupported", "reason": "haptic ligands are not exported", "package_version": "0.1.0", "package_revision": "66dc90d38406790df75b2a11d0d6ffb6ae5b5802", "tested_revision": "66dc90d38406790df75b2a11d0d6ffb6ae5b5802"}}
+W      0.0000     0.0000     0.0000
+C     -0.0135    -0.2239    -2.2881
+C      2.2965     0.1097    -0.0365
+C      0.1165    -2.2911     0.2033
+C     -2.3024    -0.1131     0.0047
+C     -0.1093     2.2875    -0.2435
+X      0.0344     0.1826     1.8535
+O     -0.0201    -0.3338    -3.4107
+O      3.4231     0.1635    -0.0545
+O      0.1735    -3.4133     0.3028
+O     -3.4291    -0.1684     0.0071
+O     -0.1629     3.4079    -0.3629
+H     -0.3592     0.5625     1.8258
+H     -0.3200    -0.2321     1.9034

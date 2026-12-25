@@ -4,23 +4,23 @@ Viewing structures
 Visualizing SMILES
 ------------------
 
-Daylight and ChemAxon SMILES can be visualized by :kbd:`Ctrl+C` / :kbd:`Ctrl+V` of a smiles string to the window of `ChemAxon Marvin`_ editor. RDKit SMILES containing dative bonds ("->" & "<-") can be vizualized by `RDKit <https://www.rdkit.org/docs/Cookbook.html#drawing-molecules-jupyter>`_ only.
+Daylight and ChemAxon SMILES can be visualized by :kbd:`Ctrl+C` / :kbd:`Ctrl+V` of a smiles string to the window of `ChemAxon Marvin`_ editor. RDKit SMILES containing dative bonds ("->" & "<-") can be visualized by `RDKit <https://www.rdkit.org/docs/Cookbook.html#drawing-molecules-jupyter>`_ only.
 
 
 Viewing xyz-files
 -----------------
 
-We believe that the most convenient way to visualize **epic-mace**'s output xyz-files is to use the `ChemCraft`_ molecular editor. This section shows how to use it for visualization and analysis of generated structures.
+The xyz-files can be opened with any molecular viewer, and in the browser with the :doc:`graphical interface <gui>`. A convenient program for files with several conformers is `ChemCraft`_ (commercial, with a free version). This section shows how to use it for visualization and analysis of generated structures.
 
 The main output of **epic-mace** are xyz-files organized so that:
   
   - directories correspond to different ligand-metal systems;
   
-  - directories contains xyz-files corresponding to the distinct stereomers;
+  - directories contain xyz-files corresponding to the distinct stereomers;
   
   - xyz-files may contain several conformers with their properties (we are primarily interested in a molecular-mechanical energy) specified in a comment line of each molecular block.
 
-To analyze conformers of the stereomer, open the corresponding file. If there are more than one structure, you will see list of the available conformers in the left part of the window:
+To analyze conformers of the stereomer, open the corresponding file. If there is more than one structure, you will see a list of the available conformers in the left part of the window:
 
 .. image:: images/chemcraft_file.png
 

@@ -1,54 +1,70 @@
 Installation
 ============
 
-.. warning::
-    **epic-mace** requires Python 3.7 and the 2020.09 version of `RDKit`_ for a correct functioning!
-    
-    Earlier versions do not support dative bonds, and in later versions there are
-    significant changes in the embedding and symmetry processing algorithms
-    which are not well compatible with the **epic-mace**'s underlying algorithms.
-    This noticeably increases number of errors for both stereomer search and 3D embedding.
+**epic-mace** needs Python 3.7 or later and `RDKit`_ 2020.09 or later. It is
+tested with the oldest supported versions (Python 3.7, RDKit 2020.09) and with
+the current RDKit; versions in between are not tested regularly.
 
 
-conda
------
+From source
+-----------
 
-We highly recommend to install MACE via the **conda** package management system (`download`_, `install`_),
-since it's the easiest way to get RDKit 2020.09. The following commands will create a new conda environment
-with Python 3.7, RDKit 2020.09, and the latest version of **epic-mace**: ::
+The current version is installed from the repository. With **pip** in a virtual
+environment:
 
-    > conda create -n mace -c rdkit python=3.7 rdkit=2020.09
-    > conda install -n mace -c grimgenius epic-mace
+.. code-block:: bash
 
-Do not forget to activate the environment before using **epic-mace**: ::
-    
-    > conda activate mace
+    python -m venv mace-env
+    source mace-env/bin/activate
+    git clone https://github.com/EPiCs-group/epic-mace
+    pip install "./epic-mace[rdkit]"
 
+or with **conda** (`download`_, `install`_):
 
-pip
----
+.. code-block:: bash
 
-**epic-mace** can be installed via **pip**: ::
-
-    > pip install rdkit
-    > pip install epic-mace
-
-However, we strongly recommend installation via conda, since the earliest available RDKit version on PyPI is 2022.03 which does not ensure the stable operation of the **epic-mace** package.
-Though it is enough for demonstrational purposes or automatic documentation generation.
-
-In extreme cases, one can install **epic-mace** via pip to the conda environment with preinstalled RDKit 2020.09: ::
-
-    > conda create -n mace -c rdkit python=3.7 rdkit=2020.09.1
-    > conda activate mace
-    > pip install epic-mace
+    conda create -n mace -c conda-forge python=3.12 rdkit numpy pyyaml
+    conda activate mace
+    git clone https://github.com/EPiCs-group/epic-mace
+    pip install ./epic-mace
 
 .. warning::
-    Please note, that PyPI epic-mace package does not contain rdkit in the requirements list to avoid possible conflicts between conda and pip RDKit installations.
-    Therefore, RDKit must be installed beforehand.
+    RDKit is not in the requirements list of the package, because pip does not
+    always see an RDKit installed by conda and would install a second copy.
+    Install RDKit beforehand, or use ``[rdkit]`` as in the first example.
+
+Optional parts are installed in the same way:
+
+- ``pip install "./epic-mace[gui]"``: the graphical interface (:doc:`gui`);
+- ``pip install "./epic-mace[gui,uma]"``: the graphical interface and geometry
+  optimization with UMA (Python 3.11 or later);
+- the package for the T-REX notation is installed separately, see :doc:`trex`.
+
+
+Released packages
+-----------------
+
+The packages on PyPI and conda (version 0.5.0 and earlier) are older than this
+documentation and lack most of the features described here. They need exactly
+Python 3.7 and RDKit 2020.09: with later RDKit versions they return too few
+stereomers for complexes with chiral donor atoms, and 3D generation fails more
+often (see the :doc:`changelog`). To install them with conda:
+
+.. code-block:: bash
+
+    conda create -n mace -c conda-forge python=3.7 rdkit=2020.09
+    conda install -n mace -c grimgenius epic-mace
+    conda activate mace
+
+or with pip in a conda environment with RDKit 2020.09:
+
+.. code-block:: bash
+
+    conda create -n mace -c conda-forge python=3.7 rdkit=2020.09
+    conda activate mace
+    pip install epic-mace
 
 
 .. _RDKit: https://www.rdkit.org/
-.. _download: https://www.anaconda.com/products/distribution
+.. _download: https://www.anaconda.com/download
 .. _install: https://docs.anaconda.com/anaconda/install/
-
-

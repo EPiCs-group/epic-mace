@@ -2,11 +2,9 @@
 
 #%% Imports
 
-from typing import List, Type
-
 from rdkit import Chem
 
-from ._smiles_parsing import MolFromSmiles
+from ._smiles_parsing import MolFromSmiles, _LabelDonors, _WriteSmiles
 from ._complex_object import Complex
 
 
@@ -16,8 +14,9 @@ def ComplexFromMol(mol, geom, maxResonanceStructures = 1):
     '''Generates Complex from RDKit Mol object
     
     Arguments:
-        mol (Type[Chem.Mol]): molecule corresponding to the mononuclear
-            supported mononuclear metal complex;
+        mol (Type[Chem.Mol]): molecule of a supported mononuclear metal
+            complex, donor atoms must have non-zero atomic map numbers. It
+            is copied, the original object is not changed;
         geom (str): molecular geometry identifier, e.g. "OH", "SP", "TET",
             "SPY", "TBP", or "SAN";
         maxResonanceStructures (int): maximal number of resonance structures
@@ -30,7 +29,10 @@ def ComplexFromMol(mol, geom, maxResonanceStructures = 1):
     X = Complex('[*:1]->[*]', geom, maxResonanceStructures)
     if not mol or not Chem.MolToSmiles(mol):
         raise ValueError('Bad molecule: None or not RDKit Mol')
+    mol = Chem.Mol(mol)
+    _LabelDonors(mol)
     X.mol = mol
+    X.smiles_init = _WriteSmiles(mol)
     X._CheckMol()
     X._SetComparison()
     X.mol3D = Chem.AddHs(X.mol)

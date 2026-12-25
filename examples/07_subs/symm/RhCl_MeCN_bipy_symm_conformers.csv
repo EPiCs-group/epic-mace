@@ -1,0 +1,4 @@
+name,iso,iupac,trex,family_code,file,frame,conf,E,iupac_verified
+RhCl_MeCN_bipy_symm_H,0,SP-4-3,"Rh{+1} | L=[ SMILES:c1ccc(-c2ccccn2)nc1, SMILES:[Cl-], SMILES:CC#N ] | MAP:{ (1:10, 2:1), (1:11, 3:3) }",SP:1234,RhCl_MeCN_bipy_symm_H/RhCl_MeCN_bipy_symm_H_iso0.xyz,0,0,72.66,True
+RhCl_MeCN_bipy_symm_NMe2,0,SP-4-3,"Rh{+1} | L=[ SMILES:CN(C)c1ccc(-c2ccc(N(C)C)cn2)nc1, SMILES:[Cl-], SMILES:CC#N ] | MAP:{ (1:16, 2:1), (1:17, 3:3) }",SP:1234,RhCl_MeCN_bipy_symm_NMe2/RhCl_MeCN_bipy_symm_NMe2_iso0.xyz,0,0,90.01,True
+RhCl_MeCN_bipy_symm_OMe,0,SP-4-3,"Rh{+1} | L=[ SMILES:COc1ccc(-c2ccc(OC)cn2)nc1, SMILES:[Cl-], SMILES:CC#N ] | MAP:{ (1:14, 2:1), (1:15, 3:3) }",SP:1234,RhCl_MeCN_bipy_symm_OMe/RhCl_MeCN_bipy_symm_OMe_iso0.xyz,0,0,78.63,True

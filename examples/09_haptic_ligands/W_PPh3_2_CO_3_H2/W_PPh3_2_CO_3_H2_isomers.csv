@@ -1,0 +1,2 @@
+name,iso,iupac,skew_line,ligand_stereo,iupac_status,iupac_reason,trex,trex_status,trex_reason,family_code,equivalent_codes,mirror_code,chiral,mirror_dropped,rule_flags,n_confs,E_min,E_rel,failure,file
+W_PPh3_2_CO_3_H2,0,,,,unsupported,haptic ligands are not supported,,unsupported,haptic ligands are not exported,OH:124356,OH:124356;OH:124365;OH:124536;OH:124563;OH:126345;OH:126354;OH:126534;OH:126543;OH:162345;OH:162354;OH:162534;OH:162543,OH:124356,False,,,50,84.59,0.00,,W_PPh3_2_CO_3_H2/W_PPh3_2_CO_3_H2_iso0.xyz
