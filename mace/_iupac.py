@@ -48,6 +48,7 @@ from functools import cmp_to_key
 import numpy as np
 from rdkit import Chem
 
+from ._sandwich import _FindUnits, _GetFace, _Substituted, _Outer
 from ._smiles_parsing import _SingleBondCopy, _SanitizeFlags, _GenuineIsotope
 
 try:
@@ -859,6 +860,68 @@ def _LigandDescriptors(mol, labelled, idx_CA):
     return out, rest
 
 
+def _PlanarDescriptors(mol, idx_CA, ligands, rest):
+    '''Descriptors of the planar-chiral rings of metallocene units (ferrocenyl
+    ligands), "Rp" or "Sp", by the rule of Schloegl that is common for
+    ferrocenes: the ring is viewed from the side opposite to the metal; Rp if
+    the shorter way around the ring from the substituent of the highest priority
+    to the next one is clockwise, Sp if it is anticlockwise. The priorities are
+    those of the CIP sequence rules 1 and 2. The descriptor is given to the ring
+    atom that bears the substituent of the highest priority; it replaces the
+    R and S that RDKit gives to single ring atoms.
+    
+    Arguments:
+        mol (Type[Chem.Mol]): complex (Complex.mol);
+        idx_CA (int): index of the central atom;
+        ligands, rest: result of :func:`_LigandDescriptors`
+    
+    Returns:
+        Tuple[List[dict], List[int]]: new values of ligands and rest
+    '''
+    units = _FindUnits(mol)
+    if not units:
+        return ligands, rest
+    ring_atoms = {i for unit in units for ring in unit.rings for i in ring}
+    ligands = [item for item in ligands if not set(item['atoms']) & ring_atoms]
+    rest = [i for i in rest if i not in ring_atoms]
+    digraph = None
+    keep = [] # _Digraph.Compare identifies nodes by id(): they must stay alive
+    for unit in units:
+        for ring in unit.rings:
+            face = _GetFace(mol, unit, ring)
+            if face is None:
+                continue
+            subs = _Substituted(mol, unit, ring)
+            try:
+                if digraph is None:
+                    digraph = _Digraph(_Graph(mol, idx_CA))
+                G = digraph.G
+                nodes = {}
+                keep.append(nodes)
+                for i in subs:
+                    j = _Outer(mol, unit, ring, i)
+                    nodes[i] = digraph._New(j, G.Z[j], G.mass[j], i, frozenset((i, j)))
+                order = sorted(subs, key = cmp_to_key(lambda i, j: digraph.Compare(nodes[i], nodes[j])),
+                               reverse = True)
+                tie = any(digraph.Compare(nodes[i], nodes[j]) == 0 for i, j in zip(order[:2], order[1:3]))
+            except _Unassigned:
+                tie = True
+            if tie:
+                rest += subs
+                continue
+            n = len(ring)
+            # steps from the first to the second one along the list; the list
+            # is clockwise seen from the metal if the face is +1
+            step = (ring.index(order[1]) - ring.index(order[0])) % n
+            if 2*step == n:
+                rest += subs
+                continue
+            clockwise = (step < n - step) == (face == -1)
+            ligands.append({'atoms': [order[0]], 'label': 'Rp' if clockwise else 'Sp'})
+    
+    return ligands, rest
+
+
 #%% Main functions
 
 def _Prepare(X):
@@ -878,7 +941,8 @@ def _Prepare(X):
     # ligand descriptors do not depend on the polyhedron
     try:
         labelled, plain, stereo = _StereoRanks(mol)
-        P['ligands'], P['unlabelled'] = _LigandDescriptors(mol, labelled, X._idx_CA)
+        P['ligands'], P['unlabelled'] = _PlanarDescriptors(
+            mol, X._idx_CA, *_LigandDescriptors(mol, labelled, X._idx_CA))
     except (ValueError, RuntimeError) as e:
         P['reason'] = f'stereochemistry of the ligands was not perceived: {e}'
         return P

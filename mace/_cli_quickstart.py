@@ -49,6 +49,8 @@ TEXT_INPUT = '''# example of epic-mace input file
 
 # output directory
 out_dir: ./
+#db: campaign.db # adds the structures to an ASE database instead of writing xyz-files
+#multiplicity: 1 # spin multiplicity to store in the database; default: lowest possible
 
 # structure
 name: RhCl_MeCN_bipy
@@ -74,7 +76,9 @@ mer-rule: true # false
 
 # conformer-generation
 num-confs: 3
-rms-thresh: 1.0
+rms-thresh: 0.1
+max-embed-time: no # or a time limit in seconds for one conformer
+cores: no # number of CPU cores; no: all
 
 # conformer post-processing
 num-repr-confs: no # or positive integer

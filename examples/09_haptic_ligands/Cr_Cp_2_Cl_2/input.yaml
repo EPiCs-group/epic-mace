@@ -18,7 +18,7 @@ trans-cycle: no
 mer-rule: false
 # conformer-generation
 num-confs: 10
-rms-thresh: 0.5
+rms-thresh: 0.1
 # conformer post-processing
 num-repr-confs: 1
 e-rel-max: 25.0

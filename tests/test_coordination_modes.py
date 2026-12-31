@@ -142,12 +142,12 @@ def test_ferrocene_sandwich_support():
     assert 170.0 < angle <= 180.0, (
         f"Centroid-Fe-centroid angle {angle:.1f} deg is outside the expected sandwich range"
     )
-    expected = Complex._HapticDist[5]
+    expected = c._GetHapticDistance(5)
     for idx in centroid_idxs:
         dist = np.linalg.norm(
             np.array(conf.GetAtomPosition(idx)) -
             np.array(conf.GetAtomPosition(c._idx_CA))
         )
-        assert abs(dist - expected) < 0.5, (
-            f"Fe-centroid distance {dist:.2f} A differs from HapticDist[5]={expected} A by more than 0.5 A"
+        assert abs(dist - expected) < 0.1, (
+            f"Fe-centroid distance {dist:.2f} A differs from the target {expected:.2f} A by more than 0.1 A"
         )

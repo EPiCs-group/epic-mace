@@ -1,2 +1,3 @@
 include README.md LICENSE CITATION.cff CONTRIBUTING.md pytest.ini
 recursive-include tests *.py
+recursive-include mace/gui/static *

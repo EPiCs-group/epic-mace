@@ -10,6 +10,7 @@ The reference stereomer counts were obtained with RDKit 2020.09.5, the last
 version known to work correctly with **epic-mace** 0.6.
 """
 
+import numpy as np
 import pytest
 from rdkit import Chem
 
@@ -139,3 +140,55 @@ def test_complex_from_mol_keeps_donor_stereo():
     Ys = [mace.ComplexFromMol(Chem.Mol(Y.mol), 'SP') for Y in Xs]
     assert Xs[0].IsEqual(Ys[0]) and Xs[1].IsEqual(Ys[1])
     assert not Ys[0].IsEqual(Ys[1])
+
+
+# --- thioethers and selenoethers -----------------------------------------
+
+@pytest.mark.parametrize('smiles, same, inverted', [
+    ('C[S@@](CC)->[Pt]', 'CC[S@](C)->[Pt]', 'CC[S@@](C)->[Pt]'),
+    ('C[Se@@](CC)->[Pt]', 'CC[Se@](C)->[Pt]', 'CC[Se@@](C)->[Pt]'),
+])
+def test_chalcogen_ether_chirality_is_kept(smiles, same, inverted):
+    assert '@' in _id(smiles)
+    assert _id(smiles) == _id(same)
+    assert _id(smiles) != _id(inverted)
+
+
+@pytest.mark.parametrize('donor, n', [
+    ('CC[S:1]C', 2), ('CC[Se:1]C', 2), ('CC[P:1](C)CCC', 2),
+    ('C[S:1]C', 1), ('CC[S-:1]', 1), ('CC[O:1]C', 1), ('CC(N)=[S:1]', 1),
+])
+def test_which_donors_are_stereocentres(donor, n):
+    X = ComplexFromLigands([donor] + ['[Cl-:1]']*3, '[Pt+2]', 'SP')
+    assert len(X.GetStereomers('all', dropEnantiomers = False)) == n
+
+
+def _count(ligands, dropEnantiomers):
+    X = ComplexFromLigands(ligands, '[Ru+2]', 'OH')
+    return len(X.GetStereomers('all', dropEnantiomers = dropEnantiomers))
+
+
+def test_sns_pincer_stereomers():
+    '''mer: 3 arrangements x 2 (N) x 4 (S, S) = 24; fac: 6 x 2 x 4 = 48.
+    A mirror image is another stereomer, except for the 12 mer stereomers
+    with both S substituents on one side: (72 + 12)/2 = 42'''
+    SNS = 'CC[S:1]CC[NH:1]CC[S:1]CC'
+    assert _count([SNS, CO, '[H-:1]', '[Cl-:1]'], False) == 72
+    assert _count([SNS, CO, '[H-:1]', '[Cl-:1]'], True) == 42
+
+
+def test_conformers_keep_the_configuration_of_sulfur():
+    X = ComplexFromLigands(['CC[S:1]CC[NH:1]CC[S:1]CC', CO, '[H-:1]', '[Cl-:1]'], '[Ru+2]', 'OH')
+    for Y in X.GetStereomers('all')[::7]:
+        Y.AddConformers(numConfs = 3, rmsThresh = 0)
+        assert Y.GetNumConformers()
+        tags = [(a.GetIdx(), str(a.GetChiralTag())) for a in Y.mol3D.GetAtoms() if a.GetSymbol() == 'S']
+        assert len(tags) == 2 and all('TETRAHEDRAL' in tag for _, tag in tags)
+        for idx, tag in tags:
+            atom, signs = Y.mol3D.GetAtomWithIdx(idx), set()
+            nbrs = [b.GetOtherAtomIdx(idx) for b in atom.GetBonds()]
+            for confId in range(Y.GetNumConformers()):
+                pos = Y.mol3D.GetConformer(confId).GetPositions()
+                a, b, c = [pos[i] - pos[idx] for i in nbrs]
+                signs.add(bool(a.dot(np.cross(b, c)) > 0))
+            assert len(signs) == 1

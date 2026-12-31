@@ -411,15 +411,15 @@ class TestRuNS_Prot_Cp_H:
         assert np.isfinite(e)
 
     def test_ru_cp_centroid_distance(self):
-        """Ru–Cp centroid distance should be near HapticDist[5] = 1.90 Å."""
+        """Ru–Cp centroid distance should be near its target."""
         best, _ = _lowest_energy_isomer(self.stereomers)
         assert best is not None
         conf = best.mol3D.GetConformer(0)
         centroid_idx = list(best._haptic_DAs.keys())[0]
         d = _dist(conf, best._idx_CA, centroid_idx)
-        expected = Complex._HapticDist[5]
-        assert abs(d - expected) < 0.6, (
-            f"Ru–Cp centroid distance {d:.2f} Å deviates more than 0.6 Å from {expected} Å"
+        expected = best._GetHapticDistance(5)
+        assert abs(d - expected) < 0.1, (
+            f"Ru–Cp centroid distance {d:.2f} Å deviates more than 0.1 Å from {expected:.2f} Å"
         )
 
     def test_xyz_contains_cp_carbons(self):

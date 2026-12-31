@@ -15,6 +15,7 @@ Welcome to epic-mace's documentation!
    source/installation
    source/input
    source/haptic_ligands
+   source/ferrocenyl
    source/view_structures
 
 
@@ -26,6 +27,8 @@ Welcome to epic-mace's documentation!
    source/cookbook
    source/cli
    source/gui
+   source/database
+   source/explorer
    source/exhaustive_search
    source/numbering
    source/iupac
@@ -69,6 +72,8 @@ Main features
     - Python package for computational pipelines (:doc:`cookbook </source/cookbook>`);
     - :doc:`command-line tool </source/cli>` for routine tasks;
     - :doc:`graphical interface </source/gui>` in the browser, with optional geometry optimization by the UMA potential.
+
+10. :doc:`Campaigns in one database file </source/database>` instead of many xyz-files, with resumable geometry optimization, and a page to :doc:`compare the structures </source/explorer>`.
 
 
 Useful links

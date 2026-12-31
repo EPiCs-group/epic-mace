@@ -43,48 +43,48 @@ def _RestoreMol(mol, symbols, name):
     return mol
 
 
-def _CountAddedCpHydrogens(mol, mol3D):
-    '''Returns the number of hydrogens that were added on export to Cp ring
-    atoms: these atoms are anions in mol and neutral in mol3D'''
-    added = 0
-    for atom in mol.GetAtoms():
-        atom3D = mol3D.GetAtomWithIdx(atom.GetIdx())
-        if atom.GetFormalCharge() == -1 and atom3D.GetFormalCharge() == 0:
-            added += 1
-    
-    return added
-
-
-def _DropAddedCpHydrogens(mol, mol3D, n_added):
-    '''Removes the last n_added atoms, the hydrogens added to Cp rings on
-    export, and restores the charges of the ring atoms'''
+def _DropAddedHydrogens(mol, mol3D, n_added):
+    '''Removes the last n_added atoms, the hydrogens added to Cp and arene
+    rings on export, and restores the charges and bonds of the rings'''
     N = mol3D.GetNumAtoms()
     ed = Chem.EditableMol(mol3D)
     for idx in range(N - 1, N - n_added - 1, -1):
         ed.RemoveAtom(idx)
     mol3D = ed.GetMol()
     for atom in mol.GetAtoms():
-        mol3D.GetAtomWithIdx(atom.GetIdx()).SetFormalCharge(atom.GetFormalCharge())
+        atom3D = mol3D.GetAtomWithIdx(atom.GetIdx())
+        atom3D.SetFormalCharge(atom.GetFormalCharge())
+        atom3D.SetNumRadicalElectrons(atom.GetNumRadicalElectrons())
+        atom3D.SetIsAromatic(atom.GetIsAromatic())
+    for bond in mol.GetBonds():
+        bond3D = mol3D.GetBondBetweenAtoms(bond.GetBeginAtomIdx(), bond.GetEndAtomIdx())
+        bond3D.SetBondType(bond.GetBondType())
+        bond3D.SetIsAromatic(bond.GetIsAromatic())
     Chem.SanitizeMol(mol3D)
     
     return mol3D
 
 
 def _ReadXYZ(path):
-    '''Reads MACE-generated XYZ-file and prepares data for Complex initialization
+    '''Text of a MACE-generated XYZ-file'''
+    if not os.path.isfile(path):
+        raise ValueError('Bad XYZ path: file does not exist')
+    with open(path, 'r', encoding = 'utf-8') as inpf:
+        return inpf.read()
+
+
+def _ParseXYZ(text):
+    '''Parses the text of a MACE-generated XYZ-file and prepares data for
+    Complex initialization
     
     Arguments:
-        path (str): path to MACE-generated XYZ file
+        text (str): text of MACE-generated XYZ file
     
     Returns:
         tuple containing molecules for mol, mol3D, and mol3Dx attributes,
             and dictionary containing other parameters
     '''
-    # read file
-    if not os.path.isfile(path):
-        raise ValueError('Bad XYZ path: file does not exist')
-    with open(path, 'r', encoding = 'utf-8') as inpf:
-        text = [_.strip() for _ in inpf.readlines()]
+    text = [_.strip() for _ in text.splitlines()]
     # first check and split to blocks
     if not text or not text[0].isdigit():
         raise ValueError('Bad XYZ file: the first line must contain the number of atoms')
@@ -168,14 +168,17 @@ def _ReadXYZ(path):
     n_dummies = len(info0['dummies'])//3
     mol = _RestoreMol(mol, symbols, 'SMILES')
     mol3D = _RestoreMol(mol3D, symbols, 'SMILES3D')
-    # hydrogens of Cp rings added on export are the last atoms of both
-    # molecules; they are not a part of the complex
-    n_added = _CountAddedCpHydrogens(mol, mol3D)
+    # hydrogens of Cp and arene rings added on export are the last atoms of
+    # both molecules; they are not a part of the complex (files of earlier
+    # versions have none for arenes)
+    n_added = mol3D.GetNumAtoms() - Chem.AddHs(mol).GetNumAtoms()
+    if n_added < 0:
+        raise ValueError('Bad XYZ file: SMILES and SMILES3D do not match')
     N -= n_added
     mol3Dx = _RestoreMol(mol3Dx, symbols[:N] + ['*']*n_dummies + symbols[N:], 'SMILES3Dx')
     if n_added:
-        mol3D = _DropAddedCpHydrogens(mol, mol3D, n_added)
-        mol3Dx = _DropAddedCpHydrogens(mol, mol3Dx, n_added)
+        mol3D = _DropAddedHydrogens(mol, mol3D, n_added)
+        mol3Dx = _DropAddedHydrogens(mol, mol3Dx, n_added)
         for info in infos:
             info['atoms'] = info['atoms'][:N]
             info['coords'] = info['coords'][:N]
@@ -195,7 +198,12 @@ def ComplexFromXYZFile(path):
     Returns:
         Type[Complex]: complex object
     '''
-    mol, mol3D, mol3Dx, infos = _ReadXYZ(path)
+    return _ComplexFromXYZText(_ReadXYZ(path))
+
+
+def _ComplexFromXYZText(text):
+    '''The same as :func:`ComplexFromXYZFile` for the text of the file'''
+    mol, mol3D, mol3Dx, infos = _ParseXYZ(text)
     # make Complex
     try:
         X = ComplexFromMol(mol, infos[0]['geom'])

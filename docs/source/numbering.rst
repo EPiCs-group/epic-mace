@@ -41,7 +41,7 @@ complex:
       - substituents
       - site by site; inside a substituent by the distance from the core, then its hydrogens. A substituent H is the atom of its site.
     * - 6
-      - hydrogens of Cp rings added on export
+      - hydrogens of Cp and arene rings added on export
       - last
 
 The order does not depend on the stereomer: all stereomers of a complex have
@@ -105,8 +105,8 @@ of the template, e.g. ``OH:123645|9+``:
   position of the coordination polyhedron that it occupies. The positions are
   those of the donor labels in the input (see :doc:`input`);
 - after ``|``, the parity of each stereocentre of the ligands (``+`` or
-  ``-``, with the template number of the atom; coordinated N and P atoms
-  included), relative to the template numbers of its neighbours;
+  ``-``, with the template number of the atom; coordinated N, P,
+  S and Se atoms included), relative to the template numbers of its neighbours;
 - after a second ``|``, the configuration of each double bond with defined
   stereo (``c`` or ``t`` for the neighbours with the lowest numbers).
 

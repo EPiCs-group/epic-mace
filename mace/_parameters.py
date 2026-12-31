@@ -22,6 +22,7 @@ params.FFParams = {'X*'     :    2.0,
                    'kXL'    :  500.0,
                    'kML'    : 50000.0,  # Empirical, not benchmarked: stiff classical metal-donor bond so the M-donor distance holds its covalent target while the chelate bite angle (reset to the ring-size value) relaxes the ring. Together these keep the M-donor bond, the bite angle, and the backbone C-C bonds all at sensible values. Used only for complexes without a haptic ligand.
                    'kChel'  :  200.0,  # Empirical, not benchmarked: force constant for chelate-adjacent (cis) donor-CA-donor angles, whose TARGET is reset from the ideal polyhedron angle to the typical chelate bite angle for the ring size. Same stiffness as kZ-LXL; only the target changes.
+                   'kRing'  : 5000.0,  # metal-carbon distances of eta5 and eta6 rings
                    'kX*'    : 1000.0,
                    'kLA'    :  700.0,
                    'kA*'    :  500.0,
@@ -363,12 +364,33 @@ params.Angles['SAN'] = {1: {2: 180.0},
 # defaults; the actual distance varies with metal and oxidation state.
 #   η²: alkene/alkyne (Pd/Pt ~2.05 Å), σ-H₂ (W ~1.80 Å); approximate midpoint
 #   η⁵: Cp (Fe ~1.64 Å, Ru ~1.82 Å, W ~2.03 Å); approximate midpoint
+#   The distance to η⁵ and η⁶ rings is calculated from the covalent radius of the
+#   metal (HapticRcov); a value given here for 5 or 6 replaces it for all metals.
 params.HapticDist = {
     2: 1.85,   # η²  (σ-H₂, alkene, alkyne)
     3: 2.00,   # η³  (allyl, open Cp)
     4: 2.00,   # η⁴  (butadiene, 1,5-COD fragment)
+}
+
+# The same distances for the profile "legacy_v06", and for central atoms that
+# are not in HapticRcov
+params.HapticDistLegacy = {**params.HapticDist,
     5: 1.90,   # η⁵  (Cp, indenyl)
     6: 1.75,   # η⁶  (benzene, arene)
+}
+
+# Covalent radii (Å) of carbon (sp³) and of d- and f-elements from
+# Cordero et al., Dalton Trans. 2008, 2832 (low spin for Mn, Fe, Co). Their sum
+# is the metal-carbon distance of η⁵ and η⁶ rings. The radii of params.Rcov give
+# distances that are too long for Mn and Fe and too short for Co and Cr.
+params.HapticRcov = {
+    6: 0.76,
+    21: 1.70, 22: 1.60, 23: 1.53, 24: 1.39, 25: 1.39, 26: 1.32, 27: 1.26, 28: 1.24, 29: 1.32, 30: 1.22,
+    39: 1.90, 40: 1.75, 41: 1.64, 42: 1.54, 43: 1.47, 44: 1.46, 45: 1.42, 46: 1.39, 47: 1.45, 48: 1.44,
+    57: 2.07, 58: 2.04, 59: 2.03, 60: 2.01, 61: 1.99, 62: 1.98, 63: 1.98, 64: 1.96,
+    65: 1.94, 66: 1.92, 67: 1.92, 68: 1.89, 69: 1.90, 70: 1.87, 71: 1.87,
+    72: 1.75, 73: 1.70, 74: 1.62, 75: 1.51, 76: 1.44, 77: 1.41, 78: 1.36, 79: 1.36, 80: 1.32,
+    89: 2.15, 90: 2.06, 91: 2.00, 92: 1.96, 93: 1.90, 94: 1.87, 95: 1.80, 96: 1.69,
 }
 
 # Centroid-to-haptic-atom distances (Å) used in _SetHapticConstraints.
@@ -382,5 +404,12 @@ params.HapticCentR = {
     5: 1.21,   # η⁵
     6: 1.40,   # η⁶
 }
+
+# Template of a metallocene unit inside a ligand (ferrocenyl phosphines, see
+# _sandwich.py): distances (Å) from the metal to the planes of the rings, keyed
+# by the metal and the size of the ring, and radii of the rings. For the
+# other metals the distance follows from the covalent radii (HapticRcov).
+params.SandwichDist = {(26, 5): 1.65, (27, 5): 1.63, (44, 5): 1.82, (76, 5): 1.82}
+params.SandwichR = {5: 1.21, 6: 1.41}
 
 

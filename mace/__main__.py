@@ -7,6 +7,7 @@ import argparse, yaml
 from itertools import product
 
 import mace
+from mace import _db, _parallel
 from mace._smiles_parsing import _SetLabel
 
 
@@ -37,6 +38,21 @@ def get_parser():
     parser.add_argument(
         'out_dir', type = str, nargs = '?', default = './',
         help = 'directory to store epic-mace output'
+    )
+    parser.add_argument(
+        '--db', type = str,
+        help = 'ASE database (*.db) to add the structures to; no xyz-files\n'
+               'and tables are written then. See also epic-mace-db'
+    )
+    parser.add_argument(
+        '--multiplicity', type = int,
+        help = 'spin multiplicity to store in the database (--db) for the\n'
+               'optimization; default: the lowest possible one (1 or 2)'
+    )
+    parser.add_argument(
+        '--cores', type = int,
+        help = 'number of CPU cores for the generation of stereomers and conformers;\n'
+               'default: all. The structures do not depend on it'
     )
     inpf = parser.add_argument_group(title = 'Input file')
     inpf.add_argument(
@@ -140,8 +156,16 @@ def get_parser():
         help = 'number of conformers to generate'
     )
     confs.add_argument(
-        '--rms-thresh', type = float, default = 0.0,
-        help = 'drops one of two conformers if their RMSD is less than this threshold.'
+        '--rms-thresh', type = float, default = 0.1,
+        help = 'if the RMSD between two conformers is less than this threshold (in A), '
+               'drops the one with the higher energy. C-H hydrogens are not compared, and '
+               'exchanged equal atoms are not a difference. The default removes '
+               'only duplicates; 0 keeps all conformers'
+    )
+    confs.add_argument(
+        '--max-embed-time', type = float, default = None,
+        help = 'time limit in seconds for one conformer. An isomer is given up if its '
+               'first conformer is not found in this time. If not specified, there is no limit'
     )
     # conformers filtration
     confs = parser.add_argument_group(
@@ -348,6 +372,23 @@ def check_arguments(args):
     if not os.path.isdir(args['out_dir']):
         raise MaceInputError('Specified output directory does not exist')
     params['out_dir'] = args['out_dir']
+    # database
+    if args.get('db'):
+        try:
+            _db.CheckPath(args['db'])
+        except (ValueError, ImportError) as e:
+            raise MaceInputError(f'--db: {e}')
+        params['db'] = args['db']
+        params['multiplicity'] = args.get('multiplicity')
+        if params['multiplicity'] is not None and params['multiplicity'] < 1:
+            raise MaceInputError('--multiplicity must be a positive integer')
+    elif args.get('multiplicity') is not None:
+        raise MaceInputError('--multiplicity is stored in the database only; specify --db')
+    
+    # CPU cores
+    if args.get('cores') is not None and args['cores'] < 1:
+        raise MaceInputError('--cores must be a positive integer')
+    params['cores'] = args.get('cores') or _parallel.CountCores()
     
     # check structure
     for key in ('name', 'geom'):
@@ -410,7 +451,9 @@ def check_arguments(args):
         raise MaceInputError('--num-confs must be a positive integer')
     if args['rms_thresh'] < 0:
         raise MaceInputError('--rms-thresh must be zero or a positive real number')
-    for key in ('num_confs', 'rms_thresh'):
+    if args['max_embed_time'] is not None and args['max_embed_time'] <= 0:
+        raise MaceInputError('--max-embed-time must be a positive number')
+    for key in ('num_confs', 'rms_thresh', 'max_embed_time'):
         params[key] = args[key]
     
     # 3D post-processing
@@ -516,6 +559,16 @@ _ConformerColumns = ['name', 'iso', 'iupac', 'trex', 'family_code', 'file', 'fra
                      'iupac_verified']
 
 
+def sort_tables(params):
+    '''Puts the complexes of the tables in the order of the input: they are
+    added when they are ready'''
+    order = params.get('order') or {}
+    for rows in (params.get('tables') or {}).values():
+        rows.sort(key = lambda row: order.get(row['name'], 0))
+    
+    return
+
+
 def write_tables(params):
     '''Writes the tables of isomers and of written conformers of the run'''
     tables = params.get('tables')
@@ -532,17 +585,20 @@ def write_tables(params):
 
 
 def save_isomers(Xs, fullname, params, records = None):
-    '''Saves generated structures as xyz files and adds them to the tables
-    of the run; records are the results of an exhaustive search'''
+    '''Saves generated structures as xyz files, or in the database of the
+    run, and adds them to the tables of the run; records are the results of
+    an exhaustive search'''
+    use_db = bool(params.get('db'))
     # complex dir
     path_dir = os.path.join(params['out_dir'], fullname)
-    if not os.path.exists(path_dir):
+    if not use_db and not os.path.exists(path_dir):
         os.mkdir(path_dir)
     tables = params.setdefault('tables', {'isomers': [], 'conformers': []})
     # save xyz-files
     info = {'n_iso': len(Xs), 'no_confs': [], 'iupac': []}
-    rows = []
+    rows, written = [], []
     for i, X in enumerate(Xs):
+        written.append([])
         try:
             stereo = X.GetStereoInfo()
         except ValueError:
@@ -573,7 +629,8 @@ def save_isomers(Xs, fullname, params, records = None):
                 row['failure'] = records[i]['failure']
             continue
         row['E_min'] = min(X.GetConfEnergy(k) for k in range(n))
-        row['file'] = f'{fullname}/{fullname}_iso{i}{suffix}.xyz'
+        if not use_db:
+            row['file'] = f'{fullname}/{fullname}_iso{i}{suffix}.xyz'
         path = os.path.join(path_dir, f'{fullname}_iso{i}{suffix}.xyz')
         if params['num_repr_confs']:
             idxs = X.GetRepresentativeConfs(params['num_repr_confs'],
@@ -581,8 +638,10 @@ def save_isomers(Xs, fullname, params, records = None):
                                             params['drop_close_energy'])
         else:
             idxs = None
-        X.ToMultipleXYZ(path, idxs)
         confs = list(range(n)) if idxs is None else list(idxs)
+        written[i] = confs
+        if not use_db:
+            X.ToMultipleXYZ(path, confs)
         for frame, conf in enumerate(confs):
             try:
                 verified = X.GetIUPACDescriptor(conf).get('verified')
@@ -602,7 +661,12 @@ def save_isomers(Xs, fullname, params, records = None):
             row['E_rel'] = f'{row["E_min"] - min(Es):.2f}'
             row['E_min'] = f'{row["E_min"]:.2f}'
     tables['isomers'] += rows
-    write_tables(params)
+    sort_tables(params)
+    if use_db:
+        state = _db.WriteSystem(params['db'], fullname, Xs, rows, written,
+                                params['db_settings'][fullname])
+    else:
+        write_tables(params)
     # print info message
     msg = f'{fullname}: found {info["n_iso"]} isomers'
     if info['no_confs']:
@@ -610,42 +674,28 @@ def save_isomers(Xs, fullname, params, records = None):
         msg += f'; no confs generated for isomers ## {bad_idxs}'
     print(msg)
     print('\n'.join(info['iupac']))
+    if use_db and state:
+        print('  charge {}, multiplicity {}'.format(*state) +
+              ('' if params.get('multiplicity') else
+               ' (lowest possible; set --multiplicity for another spin state)'))
     
     return
 
 
-def run_mace_for_system(X, fullname, params):
-    '''Generates stereomers and conformers for the complex, saves them and
-    returns the list of stereomers (used by the GUI)'''
-    # stereomers
-    if params['regime'] == 'none':
-        if X.err_init:
-            raise MaceInputError(f'{fullname}:\n{X.err_init}')
-        Xs = [X]
-    elif params.get('exhaustive'):
-        search = X.FindStereomers(params['regime'], not params['get_enantiomers'],
-                                  params['trans_cycle'],
-                                  numConfs = params['num_confs'],
-                                  rmsThresh = params['rms_thresh'])
-        save_isomers(search.stereomers, fullname, params, search.records)
-        path = os.path.join(params['out_dir'], fullname,
-                            f'{fullname}_stereomers.txt')
-        with open(path, 'w', encoding = 'utf-8') as outf:
-            outf.write(search.GetTable() + '\n')
+def save_system(Xs, fullname, params, search = None):
+    '''Saves the stereomers of a complex; search are the results of an
+    exhaustive search'''
+    save_isomers(Xs, fullname, params, search.records if search else None)
+    if search:
+        if not params.get('db'):
+            path = os.path.join(params['out_dir'], fullname,
+                                f'{fullname}_stereomers.txt')
+            with open(path, 'w', encoding = 'utf-8') as outf:
+                outf.write(search.GetTable() + '\n')
         print(f'{fullname}: {search.GetSummary()}')
-        return search.stereomers
-    else:
-        Xs = X.GetStereomers(params['regime'], not params['get_enantiomers'],
-                             params['trans_cycle'], params['mer_rule'])
-    # conformers
-    for X in Xs:
-        X.AddConformers(numConfs = params['num_confs'],
-                        rmsThresh = params['rms_thresh'])
-        X.OrderConfsByEnergy()
-    # output
-    save_isomers(Xs, fullname, params)
+    sys.stdout.flush()
     
-    return Xs
+    return
 
 
 
@@ -661,14 +711,32 @@ def run_jobs(params):
         jobs = prepare_complexes(params)
     except ValueError as e:
         raise MaceInputError(f'{params["name"]}:\n{e}')
-    systems = {}
-    for fullname, X in jobs.items():
+    if params.get('db'):
+        # before the generation: a clash of names should not cost hours
+        params['db_settings'] = {name: _db.Settings(params, X) for name, X in jobs.items()}
         try:
-            systems[fullname] = run_mace_for_system(X, fullname, params)
+            known = [name for name, settings in params['db_settings'].items()
+                     if _db.HasSystem(params['db'], name, settings)]
         except ValueError as e:
-            raise MaceInputError(f'{fullname}:\n{e}')
+            raise MaceInputError(str(e))
+        for name in known:
+            print(f'{name}: already in {params["db"]}, skipped')
+        jobs = {name: X for name, X in jobs.items() if name not in known}
+    params['order'] = {name: k for k, name in enumerate(jobs)}
+    if params.get('max_embed_time'):
+        for X in jobs.values():
+            X.maxEmbedTime = params['max_embed_time'] # the stereomers inherit it
+    # generation; a complex is saved as soon as it is ready
+    systems = {}
+    def save(fullname, Xs, search):
+        systems[fullname] = Xs
+        save_system(Xs, fullname, params, search)
+    try:
+        _parallel.Generate(jobs, params, params.get('cores') or 1, save)
+    except _parallel.GenerationError as e:
+        raise MaceInputError(str(e))
     
-    return systems
+    return {name: systems[name] for name in jobs}
 
 
 def _main():
@@ -685,6 +753,9 @@ def main():
         # scripts can detect the failure
         print(e, file = sys.stderr)
         sys.exit(1)
+    except KeyboardInterrupt:
+        print('Stopped. The complexes that were reported above are saved', file = sys.stderr)
+        sys.exit(130)
 
     return
 
