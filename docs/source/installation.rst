@@ -36,8 +36,12 @@ or with **conda** (`download`_, `install`_):
 Optional parts are installed in the same way:
 
 - ``pip install "./epic-mace[gui]"``: the graphical interface (:doc:`gui`);
+- ``pip install "./epic-mace[db]"``: campaigns in a database (:doc:`database`);
 - ``pip install "./epic-mace[gui,uma]"``: the graphical interface and geometry
   optimization with UMA (Python 3.11 or later);
+- ``pip install "./epic-mace[db,xtb]"``: a database and geometry optimization with GFN2-xTB;
+- ``conda install -c conda-forge crest``: the program CREST for a deeper search for conformers with GFN2-xTB
+  (Linux, macOS; :doc:`database`);
 - the package for the T-REX notation is installed separately, see :doc:`trex`.
 
 

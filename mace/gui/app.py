@@ -3,14 +3,19 @@
 import os
 import re
 import tempfile
+from importlib.machinery import ModuleSpec
 
 import streamlit as st
 import streamlit.components.v1 as components
 
 import mace
-from mace import _uma, _chemdraft
+from mace import _uma, _chemdraft, _parallel
 from mace.__main__ import MaceInputError
 from mace.gui import _driver
+
+# Streamlit runs this file as the main module, and new processes for the
+# generation would load the main module again, unless it has such a name
+__spec__ = ModuleSpec('mace.gui.__main__', None)
 
 
 #%% Examples
@@ -191,10 +196,13 @@ with st.sidebar:
 
     st.header('3D generation')
     num_confs = st.number_input('Conformers per stereomer', 1, 200, 5)
-    rms_thresh = st.number_input('RMSD threshold, A', 0.0, 10.0, 0.5, step = 0.1)
+    rms_thresh = st.number_input('RMSD threshold, A', 0.0, 10.0, 0.1, step = 0.1)
     num_repr = st.number_input('Representative conformers in xyz files (0 = all)', 0, 200, 0)
     e_rel_max = st.number_input('Max. relative energy, kcal/mol', 0.1, 1000.0, 25.0)
     drop_close = st.checkbox('Drop conformers with close energies', value = False)
+    n_cores = _parallel.CountCores()
+    cores = st.number_input('CPU cores', 1, n_cores, n_cores,
+                            help = 'the structures do not depend on it')
 
 
 def _settings():
@@ -203,7 +211,8 @@ def _settings():
              trans_cycle = int(trans_cycle) or None, mer_rule = mer_rule,
              numbering = numbering, num_confs = int(num_confs),
              rms_thresh = float(rms_thresh), num_repr_confs = int(num_repr) or None,
-             e_rel_max = float(e_rel_max), drop_close_energy = drop_close)
+             e_rel_max = float(e_rel_max), drop_close_energy = drop_close,
+             cores = int(cores))
     if mode == 'Complex SMILES':
         s['complex'] = complex_smiles.strip()
     else:

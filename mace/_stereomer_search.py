@@ -48,69 +48,91 @@ class StereomerSearch():
 
     def __init__(self, stereomers, numConfs = 1, maxAttempts = 10,
                  rmsThresh = -1, randomSeed = -1, maxAttemptsContradict = 2):
-        self.records = []
-        for X in stereomers:
-            t0 = time.time()
-            failure = None
-            bounds_ok = None
-            retried = False
-            try:
-                bounds_ok = self._CheckBounds(X)
-                attempts = maxAttempts
-                if bounds_ok is False and maxAttemptsContradict:
-                    attempts = min(maxAttempts, maxAttemptsContradict)
-                X.AddConformers(numConfs = numConfs, maxAttempts = attempts,
-                                rmsThresh = rmsThresh, randomSeed = randomSeed)
-            except Exception as e:
-                # an error for one stereomer must not stop the search
-                text = str(e).strip().splitlines()
-                failure = f'{type(e).__name__}: {text[0] if text else ""}'
-            n = X.GetNumConformers()
-            flags = tuple(getattr(X, 'rule_flags', ()))
-            if not n and failure is None and not flags and bounds_ok is not False \
-               and getattr(X, 'maxEmbedIterations', 0):
-                # a stereomer that breaks no rule must not be lost because of
-                # the iteration limit: one more round with the RDKit default
-                limit = X.maxEmbedIterations
-                X.maxEmbedIterations = 0
-                try:
-                    X.AddConformers(numConfs = numConfs, maxAttempts = maxAttempts,
-                                    rmsThresh = rmsThresh, randomSeed = randomSeed)
-                except Exception as e:
-                    text = str(e).strip().splitlines()
-                    failure = f'{type(e).__name__}: {text[0] if text else ""}'
-                X.maxEmbedIterations = limit
-                retried = True
-                n = X.GetNumConformers()
-            E_min = None
-            if n:
-                X.OrderConfsByEnergy()
-                E_min = X.GetConfEnergy(0)
-                failure = None
-            elif failure is None:
-                failure = getattr(X, '_last_embedding_failure', None) or \
-                          '3D generation failed'
-                if bounds_ok is False:
-                    failure += '; distance bounds contradict each other'
-            record = {'complex': X,
-                      'rule_flags': flags,
-                      'n_confs': n, 'E_min': E_min, 'E_rel': None,
-                      'failure': failure, 'bounds_ok': bounds_ok,
-                      'retried': retried,
-                      'time': time.time() - t0}
-            try:
-                stereo = X.GetStereoInfo()
-            except Exception:
-                stereo = {}
-            for key in ('family_code', 'equivalent_codes', 'mirror_code', 'chiral', 'mirror_dropped'):
-                record[key] = stereo.get(key)
-            record.update(X._GetIUPACSummary())
-            record.update(X._GetTREXSummary())
-            self.records.append(record)
+        self._SetRecords([self._GetRecord(X, numConfs, maxAttempts, rmsThresh, randomSeed,
+                                          maxAttemptsContradict) for X in stereomers])
+
+
+    @classmethod
+    def FromRecords(cls, records):
+        '''Creates the results from records of single stereomers'''
+        search = cls([])
+        search._SetRecords(records)
+
+        return search
+
+
+    def _SetRecords(self, records):
+        '''Sets the records and their relative energies'''
+        self.records = records
         Es = [r['E_min'] for r in self.records if r['E_min'] is not None]
         for r in self.records:
             if r['E_min'] is not None:
                 r['E_rel'] = r['E_min'] - min(Es)
+
+
+    @staticmethod
+    def _GetRecord(X, numConfs = 1, maxAttempts = 10, rmsThresh = -1, randomSeed = -1,
+                   maxAttemptsContradict = 2):
+        '''Tries to generate 3D coordinates of a stereomer and returns its
+        record (without "E_rel")'''
+        t0 = time.time()
+        failure = None
+        bounds_ok = None
+        retried = False
+        try:
+            bounds_ok = StereomerSearch._CheckBounds(X)
+            attempts = maxAttempts
+            if bounds_ok is False and maxAttemptsContradict:
+                attempts = min(maxAttempts, maxAttemptsContradict)
+            X.AddConformers(numConfs = numConfs, maxAttempts = attempts,
+                            rmsThresh = rmsThresh, randomSeed = randomSeed)
+        except Exception as e:
+            # an error for one stereomer must not stop the search
+            text = str(e).strip().splitlines()
+            failure = f'{type(e).__name__}: {text[0] if text else ""}'
+        n = X.GetNumConformers()
+        flags = tuple(getattr(X, 'rule_flags', ()))
+        if not n and failure is None and not flags and bounds_ok is not False \
+           and getattr(X, 'maxEmbedIterations', 0):
+            # a stereomer that breaks no rule must not be lost because of
+            # the iteration limit: one more round with the RDKit default
+            limit = X.maxEmbedIterations
+            X.maxEmbedIterations = 0
+            try:
+                X.AddConformers(numConfs = numConfs, maxAttempts = maxAttempts,
+                                rmsThresh = rmsThresh, randomSeed = randomSeed)
+            except Exception as e:
+                text = str(e).strip().splitlines()
+                failure = f'{type(e).__name__}: {text[0] if text else ""}'
+            X.maxEmbedIterations = limit
+            retried = True
+            n = X.GetNumConformers()
+        E_min = None
+        if n:
+            X.OrderConfsByEnergy()
+            E_min = X.GetConfEnergy(0)
+            failure = None
+        elif failure is None:
+            failure = getattr(X, '_last_embedding_failure', None) or \
+                      '3D generation failed'
+            if bounds_ok is False:
+                failure += '; distance bounds contradict each other'
+        record = {'complex': X,
+                  'rule_flags': flags,
+                  'n_confs': n, 'E_min': E_min, 'E_rel': None,
+                  'failure': failure, 'bounds_ok': bounds_ok,
+                  'retried': retried,
+                  'time': time.time() - t0}
+        try:
+            stereo = X.GetStereoInfo()
+        except Exception:
+            stereo = {}
+        for key in ('family_code', 'equivalent_codes', 'mirror_code', 'chiral', 'mirror_dropped'):
+            record[key] = stereo.get(key)
+        record.update(X._GetIUPACSummary())
+        record.update(X._GetTREXSummary())
+
+        return record
 
 
     @staticmethod

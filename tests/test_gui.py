@@ -11,7 +11,7 @@ pytest.importorskip('py3Dmol')
 pytest.importorskip('ase')
 from streamlit.testing.v1 import AppTest
 
-from mace import _uma
+from mace import _parallel, _uma
 from tests.test_uma import Harmonic, noise
 
 APP = os.path.join(os.path.dirname(__file__), '..', 'mace', 'gui', 'app.py')
@@ -83,3 +83,20 @@ def test_gui_chemdraft_drawings(fake_chemdraft):   # noqa: F811
     assert len(at.session_state.job.drawings) == 2
     assert sum('data:image/svg+xml;base64' in m.value for m in at.markdown) == 2
     assert any(b.label.startswith('Download CDXML') for b in at.get('download_button'))
+
+
+def test_gui_on_several_cores(monkeypatch):
+    # the processes must not run the page, which is the main module here
+    tasks = []
+    submit = _parallel._Pool.Submit
+    monkeypatch.setattr(_parallel, 'InlineTime', -1)
+    monkeypatch.setattr(_parallel, 'CountCores', lambda: 2)
+    monkeypatch.setattr(_parallel._Pool, 'Submit',
+                        lambda self, *args: tasks.append(args) or submit(self, *args))
+    at = AppTest.from_file(APP, default_timeout = 300)
+    at.run()
+    at.selectbox(key = 'example').set_value('[Co(en)2Cl2]+, OH, from ligands').run()
+    assert next(n for n in at.number_input if n.label == 'CPU cores').value == 2
+    next(b for b in at.button if b.label == 'Run epic-mace').click().run()
+    assert not at.exception and not at.error
+    assert tasks and len(at.dataframe[0].value) == 2

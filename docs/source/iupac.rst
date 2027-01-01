@@ -164,7 +164,8 @@ Usage
 - **skew_line**: "Delta", "Lambda" or None;
 - **priorities**: for each donor atom its number in the output, element,
   position in the polyhedron and priority number with primes;
-- **ligands**: CIP labels of the ligands with the numbers of the atoms;
+- **ligands**: CIP labels of the ligands with the numbers of the atoms, and
+  Rp or Sp for planar-chiral ferrocenyl rings (:doc:`ferrocenyl`);
 - **unlabelled_atoms**: atoms whose configuration is not expressed by any
   descriptor (see below);
 - **text**: everything in one line, e.g. ``OC-6-3'2-C Delta 9S,12S``;
@@ -232,11 +233,13 @@ Three cases need attention.
 **Configuration relative to the polyhedron.** A coordinated atom can have a
 configuration that exists only relative to the arrangement of the other
 ligands and is not a CIP stereocentre: the N-H group of a symmetric
-S-N-S pincer ligand has two equivalent arms, but points to one or the other
+P-N-P pincer ligand has two equivalent arms, but points to one or the other
 side of the complex. Such atoms are listed in **unlabelled_atoms**, the
 status is "incomplete", and stereomers that differ only in them have the same
-descriptor: the nine stereomers of Ru(SNS)H\ :sub:`2`\ (PR\ :sub:`3`) (both
-enantiomers of the chiral ones counted) get five descriptors. Use the family code to tell them apart.
+descriptor: the nine stereomers of Ru(PNP)H\ :sub:`2`\ (PR\ :sub:`3`) (both
+enantiomers of the chiral ones counted) get five descriptors. Use the family code to tell them apart. The page of
+:doc:`explorer` adds a label to the descriptor, e.g. "OC-6-52, NH syn to Cl", which is not a part of the
+IUPAC nomenclature.
 
 **Chirality that the priority numbers do not show.** If the chirality of a
 stereomer comes only from the way its donor atoms are linked (e.g. a
@@ -247,7 +250,10 @@ its mirror image have the same descriptor, and the status is "incomplete".
 **Donor atoms that differ only in stereochemistry.** CIP rules 3-5 are not
 implemented. If two donor atoms have the same constitution but belong to
 ligands of different configuration (e.g. (*R*)- and (*S*)-propane-1,2-diamine
-in one complex), their order is not known and the status is "unresolved".
+in one complex), their order is not known and the status is "unresolved". The same
+holds for the two S atoms of an S-N-S pincer ligand if one is *R* and the other *S*.
+The label on the page of :doc:`explorer` then starts with the donor atoms trans to each
+other.
 
 
 Conventions and limitations

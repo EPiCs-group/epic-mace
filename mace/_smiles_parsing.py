@@ -18,6 +18,8 @@ import re
 
 from rdkit import Chem
 
+from ._sandwich import _NormaliseSandwiches, _NormaliseFaces
+
 
 
 #%% Stereochemistry of donor atoms
@@ -53,9 +55,19 @@ def _SetLabel(atom, num):
     atom.SetIsotope(num + _LabelBase*mass)
 
 
+# S and Se: their ethers are stereocentres when coordinated (RDKit has no
+# such stereocentres for Te; O inverts too easily)
+_Chalcogens = (16, 34)
+
+
 def _SingleBondCopy(mol):
     '''Returns a copy of the molecule in which dative bonds are single
-    bonds; numbers of hydrogens are frozen, valences are not checked
+    bonds; numbers of hydrogens are frozen, valences are not checked.
+    
+    A coordinated thio- or selenoether (two substituents, the
+    central atom and a lone pair) is a stereocentre: it is pyramidal and does
+    not invert freely. RDKit recognizes a three-coordinate chalcogen only as
+    an onium cation, so such donors get the charge +1 in the copy
     
     Arguments:
         mol (Type[Chem.Mol]): RDKit molecule
@@ -70,6 +82,10 @@ def _SingleBondCopy(mol):
     for bond in copy.GetBonds():
         if bond.GetBondType() == Chem.BondType.DATIVE:
             bond.SetBondType(Chem.BondType.SINGLE)
+            donor = bond.GetBeginAtom()
+            if donor.GetAtomicNum() in _Chalcogens and donor.GetDegree() == 3 and \
+               not donor.GetFormalCharge() and not donor.GetIsAromatic():
+                donor.SetFormalCharge(1)
     copy.UpdatePropertyCache(strict = False)
     Chem.FastFindRings(copy)
     
@@ -117,6 +133,7 @@ def _ParseSmiles(smiles, removeHs = True):
     mol = Chem.MolFromSmiles(smiles, params = ps)
     if mol is None:
         return None
+    mol = _NormaliseSandwiches(mol)
     try:
         Chem.SanitizeMol(mol, _SanitizeFlags())
         if removeHs:
@@ -124,6 +141,7 @@ def _ParseSmiles(smiles, removeHs = True):
             Chem.SanitizeMol(mol, _SanitizeFlags())
     except (ValueError, RuntimeError):
         return None
+    _NormaliseFaces(mol)
     _AssignStereo(mol)
     
     return mol
@@ -162,6 +180,11 @@ def _WriteSmilesInOrder(mol):
     # editing drop it) the writer re-perceives stereo and removes the tags
     # of donor atoms
     mol.SetIntProp('_StereochemDone', 1)
+    # atoms marked as centres of ring stereochemistry (e.g. the two S atoms
+    # of a pincer ligand) are written by RDKit 2020.09 relative to each other,
+    # and not with their own tags
+    for atom in mol.GetAtoms():
+        atom.ClearProp('_ringStereoAtoms')
     smiles = Chem.MolToSmiles(mol, canonical = False)
     # the writer of recent RDKit versions can give a donor atom the wrong
     # parity when it reorders its neighbours: check by reading the SMILES
@@ -440,6 +463,7 @@ def MolFromCXSmiles(smiles, params = None):
             bond = mol.GetBondBetweenAtoms(a1_idx, a2_idx)
             bond.SetStereoAtoms(n1_idx, n2_idx)
             bond.SetStereo(bs)
+    mol = _NormaliseSandwiches(mol)
     Chem.SanitizeMol(mol)
     
     return mol
@@ -485,6 +509,7 @@ def MolFromSmiles(smiles):
     _LabelDonors(mol)
     mol = Chem.RemoveHs(mol, sanitize = False)
     Chem.SanitizeMol(mol, _SanitizeFlags())
+    _NormaliseFaces(mol)
     _AssignStereo(mol)
     
     return mol

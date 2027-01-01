@@ -35,11 +35,13 @@ setuptools.setup(
       author = 'Ivan Yu. Chernyshov, Evgeny A. Pidko',
       author_email = 'ivan.chernyshoff@gmail.com, e.a.pidko@tudelft.nl',
       packages = setuptools.find_packages(include = ['mace', 'mace.*']),
+      package_data = {'mace.gui': ['static/*']},
       entry_points = {
           'console_scripts': [
               'epic-mace = mace.__main__:main',
               'epic-mace-quickstart = mace._cli_quickstart:main',
-              'epic-mace-gui = mace.gui.__main__:main'
+              'epic-mace-gui = mace.gui.__main__:main',
+              'epic-mace-db = mace._cli_db:main'
           ]
       },
       install_requires = [
@@ -54,6 +56,11 @@ setuptools.setup(
           'test': ['pytest', 'pytest-xdist'],
           # local web interface (epic-mace-gui)
           'gui': ['streamlit>=1.50', 'py3Dmol'],
+          # campaigns in an ASE database (epic-mace --db, epic-mace-db)
+          'db': ['ase>=3.26'],
+          # geometry optimization with GFN2-xTB (no wheels for Windows: use
+          # tblite-python from conda-forge)
+          'xtb': ['ase>=3.26', 'tblite>=0.4'],
           # geometry optimization with the UMA potential (fairchem-core
           # brings torch; the model weights need a Hugging Face account)
           'uma': ['ase>=3.26', 'fairchem-core>=2.0'],

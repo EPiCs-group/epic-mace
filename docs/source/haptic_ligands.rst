@@ -31,8 +31,8 @@ occupies one coordination position just like any other donor atom; the actual
 
 The force field treats the centroid as the donor atom:
 
-- the **M–centroid distance** is set from tabulated values in ``HapticDist``
-  (keyed by hapticity η, i.e. the number of coordinating atoms);
+- the **M–centroid distance** is calculated from the radius of the metal for η⁵ and
+  η⁶ rings, and tabulated in ``HapticDist`` for the other hapticities;
 - the **centroid–ring-atom distances** are constrained via ``HapticCentR``
   (geometric radius of the coordinating fragment), keeping the ligand correctly
   positioned during MM optimisation.
@@ -128,6 +128,26 @@ one ring carbon, and the ring is recognised automatically:
     c.AddConformer()
 
 
+In this notation the bond to the centroid takes the place of the hydrogen atom of
+the ring carbon that is bonded to it, for Cp and for arene rings. **epic-mace** adds
+this hydrogen to the output, as the last atom, and keeps its place free during the
+force-field optimization.
+
+
+Coordinated atoms and ligands
+-----------------------------
+
+:meth:`mace.Complex.GetCoordination` tells which atoms of the output are bonded to
+the metal and to which ligand they belong. A haptic ligand has one site with all its
+coordinated atoms:
+
+.. code-block:: python
+
+    info = c.GetCoordination()
+    for site in info['sites']:
+        print(site['atoms'], site['hapticity'], site['centroid'], site['ligand'])
+
+
 Stereomer generation
 --------------------
 
@@ -150,9 +170,19 @@ This half-sandwich complex is chiral at the metal; with
 Default distance parameters
 -----------------------------
 
-The tables below show the default distances used by the force field. They are
-geometry- and metal-independent approximations; real M–centroid distances vary
-with metal identity and oxidation state.
+The tables below show the default distances used by the force field.
+
+The distance from the metal to the centroid of an **η⁵ or η⁶ ring** depends on the
+metal. The M–C distance is the sum of the covalent radii of the metal and carbon
+(`Cordero et al. 2008 <https://doi.org/10.1039/b801115j>`_, low-spin values for Mn,
+Fe and Co), and the distance to the centroid is the square root of
+*d*\ (M–C)² – *R*\ ², with the radius *R* of the ring from the second table. This
+gives, for example, 1.69 Å for Fe–Cp, 1.86 Å for Ru–Cp, 2.20 Å for Zr–Cp and 1.72 Å
+for Ru–arene. High-spin complexes such as manganocene have longer distances. For
+metals outside of the d- and f-block, and in the ``legacy_v06`` profile, the distance
+is 1.90 Å (η⁵) or 1.75 Å (η⁶).
+
+For the other haptic ligands the distances do not depend on the metal.
 
 **M–centroid distance** (``HapticDist``, Å):
 
@@ -164,10 +194,6 @@ with metal identity and oxidation state.
 | η³          | 2.00  | allyl, open-ring Cp         |
 +-------------+-------+-----------------------------+
 | η⁴          | 2.00  | butadiene, COD fragment     |
-+-------------+-------+-----------------------------+
-| η⁵          | 1.90  | Cp, indenyl                 |
-+-------------+-------+-----------------------------+
-| η⁶          | 1.75  | benzene, arene              |
 +-------------+-------+-----------------------------+
 
 **Centroid–haptic-atom distance** (``HapticCentR``, Å):
@@ -188,8 +214,8 @@ with metal identity and oxidation state.
 | η⁶          | 1.40  | arene ring radius (R = C–C = 1.40)           |
 +-------------+-------+----------------------------------------------+
 
-To override a default for a specific complex, modify the class attribute
-before creating the object:
+To override a default, modify the class attribute before creating the object. A
+value for 5 or 6 replaces the calculated distance for all metals:
 
 .. code-block:: python
 
@@ -203,13 +229,14 @@ before creating the object:
 Known limitations
 -----------------
 
-- **Distance defaults are metal-independent.** For quantitatively accurate
+- **Distance defaults are approximations.** For quantitatively accurate
   starting geometries, always follow **epic-mace** output with a DFT
   optimisation. The MM structures are intended as reasonable starting points
   only.
 
 - **Full sandwiches (ferrocene-type)** are supported through the ``SAN``
-  geometry, with two opposed haptic centroids around the metal.
+  geometry, with two opposed haptic centroids around the metal. For a
+  ferrocene unit inside a ligand (dppf, Josiphos) see :doc:`ferrocenyl`.
 
 - **Piano-stool complexes** [(η⁵-Cp)ML₃] are built with the ``TET`` geometry. Its
   ideal L–M–L angles are 109.5°, larger than in real three-legged piano stools

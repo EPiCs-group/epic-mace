@@ -16,6 +16,7 @@ build:
     - epic-mace = mace.__main__:main
     - epic-mace-quickstart = mace._cli_quickstart:main
     - epic-mace-gui = mace.gui.__main__:main
+    - epic-mace-db = mace._cli_db:main
 
 requirements:
   host:
@@ -37,6 +38,7 @@ test:
   commands:
     - epic-mace --help
     - epic-mace-quickstart --help
+    - epic-mace-db --help
 
 about:
   home: "https://github.com/EPiCs-group/epic-mace"

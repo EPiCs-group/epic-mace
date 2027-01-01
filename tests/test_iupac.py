@@ -298,9 +298,9 @@ def test_ligand_descriptors_refer_to_output_numbers():
 
 
 def test_configuration_relative_to_the_polyhedron_is_reported():
-    # Ru(SNS)H2(PMe3): the nine states get five different descriptors, the
+    # Ru(PNP)H2(PMe3): the nine states get five different descriptors, the
     # N-H configuration is not a CIP stereocentre
-    ligands = ['C[S:1]CC[NH:1]CC[S:1]C', '[H-:1]', '[H-:1]', '[P:1](C)(C)C']
+    ligands = ['C[P:1](C)CC[NH:1]CC[P:1](C)C', '[H-:1]', '[H-:1]', '[P:1](C)(C)C']
     Xs = stereomers(ligands, '[Ru+2]', 'OH', regime = 'all')
     assert len(Xs) == 9
     Ds = [X.GetIUPACDescriptor() for X in Xs]
@@ -309,6 +309,16 @@ def test_configuration_relative_to_the_polyhedron_is_reported():
         assert D['status'] == 'incomplete' and D['unlabelled_atoms']
         assert 'relative to the coordination polyhedron' in D['reason']
         assert D['descriptor'].startswith('OC-6-')
+
+
+def test_thioether_arms_of_opposite_configuration():
+    # Ru(SNS)H2(PMe3): S atoms of equal configuration do not disturb the
+    # descriptor, for (R)- and (S)-S the order of the arms is not known
+    ligands = ['C[S:1]CC[NH:1]CC[S:1]C', '[H-:1]', '[H-:1]', '[P:1](C)(C)C']
+    Ds = [X.GetIUPACDescriptor() for X in stereomers(ligands, '[Ru+2]', 'OH', regime = 'all')]
+    assert len(Ds) == 36
+    assert sorted(set(D['status'] for D in Ds)) == ['incomplete', 'unresolved']
+    assert all(('rules 3-5' in D['reason']) == (D['status'] == 'unresolved') for D in Ds)
 
 
 #%% Isotopes

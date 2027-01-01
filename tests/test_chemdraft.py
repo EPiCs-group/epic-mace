@@ -103,7 +103,8 @@ def test_depiction_smiles():
     for smi in smis:
         assert ':' not in smi and '[1' not in smi and '@' in smi   # N-H configuration
         assert '[Ru+2]' in smi                                    # no metal configuration
-    assert len(smis) == 2   # two N-H configurations; the metal arrangement is not drawn
+    # the two sides of N-H and of both S-Me, mirror images left out; the metal arrangement is not drawn
+    assert len(smis) == 4
 
 
 #%% Bridge to the command-line tool

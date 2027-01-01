@@ -19,6 +19,11 @@ New features
   alkyne, allyl, diene, Cp and arene ligands, written with a centroid dummy
   atom ``[*:N]``.
 
+- **Ferrocenyl ligands** (:doc:`ferrocenyl`) such as dppf, Josiphos and Walphos: a
+  metallocene unit inside a ligand is recognised in all common notations and built from a
+  template, and planar chirality is part of the stereomer search, with the labels Rp
+  and Sp.
+
 - **More geometries**: tetrahedral (``TET``), square-pyramidal (``SPY``),
   trigonal-bipyramidal (``TBP``) and sandwich (``SAN``).
 
@@ -33,6 +38,15 @@ New features
   each stereomer has a canonical code. New: :class:`mace.Template`,
   :meth:`mace.Complex.GetNumbering`, :meth:`mace.Complex.GetOutputAtoms`,
   :meth:`mace.Complex.GetFamilyCode`, :meth:`mace.Complex.GetStereoInfo`.
+
+- **Description of the coordination sphere**: :meth:`mace.Complex.GetCoordination`
+  returns the donor atoms, haptic groups and ligands with their atom numbers.
+
+- **Time limit** for the generation of a conformer: the attribute ``maxEmbedTime``
+  and the option ``--max-embed-time``.
+
+- **Generation on several CPU cores**: ``epic-mace`` and the GUI use all cores by default,
+  ``--cores`` limits their number. The structures do not depend on it.
 
 - **IUPAC stereodescriptors** (:doc:`iupac`) of square-planar, octahedral,
   tetrahedral, trigonal-bipyramidal and square-pyramidal centres by the IUPAC
@@ -50,6 +64,24 @@ New features
   that no donor atom was lost, that the IUPAC descriptor is the same, and of the
   shape of the coordination polyhedron.
 
+- **Campaigns in a database** (:doc:`database`): ``epic-mace --db campaign.db`` adds
+  the structures to an ASE database instead of writing xyz-files and tables. The new
+  command ``epic-mace-db`` optimizes them with UMA or GFN2-xTB (``optimize``: resumable, several
+  jobs can share the work), searches for more conformers with CREST and GFN2-xTB (``crest``),
+  selects different ones for DFT (``filter``), adds existing xyz-files (``import``), writes
+  xyz-files and tables (``export``) and prints an overview (``status``).
+
+- **Comparison of structures** (:doc:`explorer`): ``epic-mace-gui campaign.db`` shows the
+  energies of all stereomers and conformers of a database and compares up to four
+  structures: superposition, RMSD, coordination geometry and relative energies. Stereomers that
+  differ only in the direction of an N-H group have a label such as "NH syn to Cl".
+
+- **Coordinated thioethers and selenoethers are stereocentres.** The stereomer search now finds
+  both configurations of a coordinated R-S-R' or R-Se-R' donor atom, and a conformer keeps the
+  configuration of its stereomer. Before, the configuration was left to chance. Complexes
+  with such ligands have more stereomers now: 42 instead of 12 for
+  RuHCl(CO)(EtSCH\ :sub:`2`\ CH\ :sub:`2`\ NHCH\ :sub:`2`\ CH\ :sub:`2`\ SEt).
+
 - **Tables of the results**: the command-line tool writes
   ``<name>_isomers.csv`` and ``<name>_conformers.csv``.
 
@@ -62,6 +94,12 @@ New features
 
 Changes of behaviour
 ~~~~~~~~~~~~~~~~~~~~
+
+3D generation:
+
+- The command-line tool and the GUI give each conformer its own random seed, which is defined
+  by the stereomer. The result for a complex no longer depends on the other complexes of
+  the run. The conformers differ from those of earlier versions.
 
 Stereomer search:
 
@@ -97,6 +135,11 @@ Stereomer search:
 - Coordinates and energies for a given random seed differ from those of 0.5.0,
   because the distance bounds and restraints have changed.
 
+- The distance between the metal and an η\ :sup:`5` or η\ :sup:`6` ring follows from the
+  covalent radius of the metal (:doc:`haptic_ligands`), and the force field holds it.
+  The target was 1.9 Å (Cp) or 1.75 Å (arene) for all metals, and other ligands pushed the
+  ring further away: ferrocene had 2.0 Å, now 1.72 Å (experiment: about 1.65 Å).
+
 - :meth:`mace.Complex.AddConstrainedConformer` aligns the complex to the
   requested conformer of the core (it used the first one), and a failed call does
   not leave the complex in an inconsistent state.
@@ -105,6 +148,15 @@ Stereomer search:
   compares conformers in the order of their energies; before, it could drop the
   conformer of the lowest energy. It returns an empty list for a complex without
   conformers.
+
+- **Duplicate conformers are removed.** The threshold ``rmsThresh`` (``--rms-thresh``)
+  compared atoms by their numbers, so most duplicates of complexes with equal
+  substituents or ligands were kept: 68 of 96 conformers of the stereomers of
+  RuHCl(CO)(PNP) with methyl groups on P were within 0.1 Å of another one. Now equal
+  atoms can be exchanged, hydrogens on carbon are ignored, the mirror image of an achiral complex is
+  the same conformer, and the conformer with the lower energy is kept. The default of
+  the command-line tool and the graphical interface is 0.1 Å (0 and 0.5 Å before). The same
+  threshold removes more conformers than before: use about 0.5 instead of 1.0.
 
 - Energies are in kcal/mol. The help and the documentation said kJ/mol; the
   labels are corrected, not the values.
@@ -138,6 +190,17 @@ Corrections
 
 - ``--res-structs`` is used in the stereomer search, and substituents can be
   combined with ``--regime ligands``.
+
+- An arene ring written with one bond to the centroid (``[*:1]c1ccccc1``) keeps the
+  hydrogen of this carbon atom in the output. Xyz-files of such complexes had one
+  hydrogen too few per ring; calculations that were started from them have a wrong
+  composition and electron count.
+
+- The hydrogen that is added to a Cp or arene ring does not collide with other atoms.
+
+- :meth:`mace.Complex.AddConstrainedConformer` works for sandwich complexes with both
+  engines (RDKit 2023.09 and later), and rejects conformers in which a part of the core
+  is mirrored.
 
 - Five-coordinate complexes of Fe, Ru, Os, Mn and other metals do not stop with
   the RDKit error ``bad params pointer``.
@@ -186,7 +249,7 @@ Known limitations
 
 - The check of conformers is a broad test of the geometry, not a model of the
   bonds of each metal. Optimize the structures with a quantum-chemical method.
-- The distances of haptic ligands do not depend on the metal.
+- The distances of η\ :sup:`2` to η\ :sup:`4` ligands do not depend on the metal.
 - CIP rules 3–5 are not implemented; descriptors that need them have the status
   "unresolved".
 

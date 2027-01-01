@@ -213,18 +213,17 @@ def test_tris_chelate_has_no_chirality_flag():
 
 
 @needs_trex
-def test_nine_states_of_the_SNS_complex():
-    '''The configuration of the coordinated N-H group does not exist in
-    the free ligand: the nine states give five strings'''
+def test_states_of_the_SNS_complex():
+    '''The configurations of the coordinated N-H and S-Me groups do not exist in
+    the free ligand: the 36 states give five strings'''
     Xs, Ds = export([SNS, '[H-:1]', '[H-:1]', PPh3], '[Ru+2]', 'OH', 'all')
-    assert len(Xs) == 9
+    assert len(Xs) == 36
     assert len(set(D['trex_string'] for D in Ds)) == 5
     for X, D in zip(Xs, Ds):
         assert D['trex_status'] == 'partial'
-        assert len(D['lost_centres']) == 1
-        n = D['lost_centres'][0]
-        assert f'configuration of N{n} exists only in the complex' in D['trex_reason']
-    # without the N-H configuration the strings are complete
+        assert len(D['lost_centres']) == 3   # N and both S
+        assert 'only in the complex' in D['trex_reason']
+    # without these configurations the strings are complete
     Xs, Ds = export([SNS, '[H-:1]', '[H-:1]', PPh3], '[Ru+2]', 'OH', 'CA')
     assert len(Xs) == 5
     assert all(D['trex_status'] == 'verified' for D in Ds)

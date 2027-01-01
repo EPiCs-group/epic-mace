@@ -59,6 +59,9 @@ Path to an output directory:
     # output directory
     out_dir: ./
 
+With ``db: campaign.db`` the structures are added to an ASE database instead of
+writing xyz-files and tables, see :doc:`database`.
+
 - **out_dir** (default value: *./*): specifies the path to the output directory. If you use a relative path, do not forget that it is relative to the working directory from which the script is run, not to the directory where the input file is located.
 
 
@@ -130,7 +133,7 @@ Parameters of a stereomer search:
 
 - **regime** (default value: *all*): type of the stereomer search:
     
-    - *all*: iterates over all stereocenters (`example <https://github.com/EPiCs-group/epic-mace/tree/master/examples/02_stereomers_all>`_);
+    - *all*: iterates over all stereocenters, coordinated N, P, S and Se atoms included (`example <https://github.com/EPiCs-group/epic-mace/tree/master/examples/02_stereomers_all>`_);
     - *ligands*: iterates over ligand's stereocenters only (`example <https://github.com/EPiCs-group/epic-mace/tree/master/examples/03_stereomers_ligands>`_);
     - *CA*: changes configuration of central atom only (`example <https://github.com/EPiCs-group/epic-mace/tree/master/examples/04_stereomers_CA>`_);
     - *none*: do not search for other stereomers (`example <https://github.com/EPiCs-group/epic-mace/tree/master/examples/01_complex>`_).
@@ -157,11 +160,31 @@ Parameters of generation of 3D atomic coordinates:
 
     # conformer-generation
     num-confs: 3
-    rms-thresh: 1.0
+    rms-thresh: 0.1
+    max-embed-time: 60
 
 - **num-confs** (default value: *10*): number of conformers to generate.
 
-- **rms-thresh** (default value: *0.0*): drops one of two conformers if their RMSD is less than this threshold.
+- **rms-thresh** (default value: *0.1*): if the RMSD between two conformers is less than this threshold (in Å), the one with the higher energy is dropped. The default removes only duplicates, a larger value such as *0.5* also similar conformers, and *0* keeps all of them.
+
+  Hydrogen atoms on carbon are not compared. Turned phenyl rings and exchanged equal substituents or ligands are not a difference, and neither is the mirror image of an achiral complex.
+  Complexes with several equal ligands therefore often have fewer conformers than **num-confs**.
+
+- **max-embed-time** (default value: *no*): time limit in seconds for one conformer, all attempts together. An isomer is given up if its first conformer is not found in this time. Without a limit, an isomer that cannot be built can take minutes. RDKit versions without the ``timeout`` parameter finish the running attempt first.
+
+
+CPU cores
+^^^^^^^^^
+
+.. code-block:: yaml
+
+    cores: 8
+
+- **cores** (default value: all cores): number of CPU cores for the generation. The stereomers and conformers of all complexes of the run are shared out among this number of processes. Short jobs, of about a second, use one process only.
+
+  The structures do not depend on the number of cores: each conformer has its own random seed, which is defined by the stereomer. Only **max-embed-time** can make a difference, since every core is slower when all of them are busy.
+
+  A complex is saved as soon as it is ready, so the order in the output and in the database can differ from that of the substituents. ``Ctrl+C`` stops all processes. The complexes that were reported until then are saved, and with ``--db`` the same command continues with the others. If the memory is full, or if the computer is needed for other work, use fewer cores.
 
 
 Filtering conformers

@@ -1,15 +1,23 @@
-'''Starts the epic-mace GUI: ``epic-mace-gui [streamlit options]``, e.g.
-``epic-mace-gui --server.port 8502`` or, on a remote machine,
-``epic-mace-gui --server.headless true``. The application is available from
-this computer only; ``--server.address 0.0.0.0`` opens it to the network
-(it has no login)'''
+'''Starts the web interface of epic-mace. With a campaign database,
+``epic-mace-gui campaign.db``, it is the campaign explorer, which compares
+structures; see ``epic-mace-gui campaign.db --help``.
+
+Without a database, ``epic-mace-gui [streamlit options]`` starts the page for
+the generation of structures, e.g. ``epic-mace-gui --server.port 8502`` or, on a
+remote machine, ``epic-mace-gui --server.headless true``. It is available from
+this computer only; ``--server.address 0.0.0.0`` opens it to the network (it
+has no login)'''
 
 import os
 import sys
 
 
 def main():
-    '''Starts Streamlit with the application and the given options'''
+    '''Starts the campaign explorer if a database is given, else Streamlit
+    with the application and the given options'''
+    if any(arg.endswith('.db') for arg in sys.argv[1:]):
+        from ._server import main as explore
+        return explore()
     try:
         from streamlit.web import cli as stcli
     except ImportError:

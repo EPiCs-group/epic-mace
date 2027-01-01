@@ -70,11 +70,11 @@ jobs:
           python -m pip install --no-deps "git+https://github.com/KevlishviliGroup/trex@66dc90d38406790df75b2a11d0d6ffb6ae5b5802"
           python -c "import mace._trex as t; assert t._Available(), t._ImportError; print('trex', t._InstalledRevision())"
 
-      # optional dependencies: the GUI and the ASE interface used for UMA
+      # optional dependencies: the GUI, GFN2-xTB and the ASE interface used for UMA
       # (UMA itself is not installed: it needs a model download with a licence)
       - name: Install GUI dependencies
         if: matrix.rdkit == 'latest'
-        run: python -m pip install "streamlit>=1.50" py3Dmol "ase>=3.26"
+        run: python -m pip install "streamlit>=1.50" py3Dmol "ase>=3.26" "tblite>=0.4"
 
       - name: Versions
         run: python -c "import sys, rdkit; print(sys.version); print('RDKit', rdkit.__version__)"

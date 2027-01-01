@@ -5,7 +5,7 @@ coordination geometries
 
 #%% Imports
 
-import json, warnings
+import json, time, warnings
 from copy import deepcopy
 from itertools import product, combinations
 
@@ -17,13 +17,15 @@ from rdkit.Geometry.rdGeometry import Point3D
 import rdkit.Chem.rdDistGeom as rdDG
 from rdkit import DistanceGeometry as DG
 
-from ._smiles_parsing import MolFromSmiles, _ParseSmiles, _WriteSmiles, _WriteSmilesInOrder, _CanonSmiles, _FindChiralCenters, _SetLabel
+from ._smiles_parsing import MolFromSmiles, _ParseSmiles, _WriteSmiles, _WriteSmilesInOrder, _CanonSmiles, _FindChiralCenters, _SetLabel, _Chalcogens
 from ._parameters import params
 from ._supporting_functions import _CalcTHVolume, _RemoveRs
 from ._numbering import Template, _Assign, _OutputOrder, _FormatCode
 from ._iupac import _Prepare, _Describe
+from ._compare import ConformerComparison
 from ._stereomer_search import StereomerSearch
-from . import _trex
+from . import _sandwich, _trex
+from ._sandwich import _FindUnits, _FaceCombinations
 
 
 #%% Complex object
@@ -76,6 +78,10 @@ class Complex():
             "template" or "legacy". It is set in the same way as the profile;
         maxEmbedIterations (int): limit of distance-geometry iterations per
             embedding attempt; 0 stands for the RDKit default;
+        maxEmbedTime (float): time limit in seconds for one conformer, all
+            attempts together; 0 (default) stands for no limit. Set it on the
+            class or on one object; stereomers inherit it. AddConformers gives
+            a complex up if the first conformer is not found in this time;
         smiles_init (str): SMILES string used for Complex initialization;
         geom (str): molecular geometry used for Complex initialization;
         maxResonanceStructures (int): number of resonance structures used for
@@ -149,6 +155,8 @@ class Complex():
     _Nears = params.Nears
     _Angles = params.Angles
     _HapticDist = params.HapticDist
+    _HapticDistLegacy = params.HapticDistLegacy
+    _HapticRcov = params.HapticRcov
     _HapticCentR = params.HapticCentR
 
     # Behaviour profile (rules are listed in docs/source/parameters.rst):
@@ -185,11 +193,15 @@ class Complex():
     def _NewLike(self, smiles):
         '''Creates a complex with the settings (geometry, number of resonance
         structures, profile) of this one'''
+        if smiles in getattr(self, '_prepared', {}):
+            return self._prepared.pop(smiles) # was created by another process
         X = Complex(smiles, self.geom, self.maxResonanceStructures)
         if 'profile' in self.__dict__:
             X.profile = self.profile
         if 'numbering' in self.__dict__:
             X.numbering = self.numbering
+        if 'maxEmbedTime' in self.__dict__:
+            X.maxEmbedTime = self.maxEmbedTime
         if getattr(self, '_template', None) is not None:
             X._template = self._template
             X._template_inherited = True
@@ -371,6 +383,14 @@ class Complex():
                 found = _Describe(self, coords, P[1])
                 out['verified'] = (found['descriptor'], found['skew_line']) == \
                                   (out['descriptor'], out['skew_line'])
+                # faces of planar-chiral rings
+                if out['verified']:
+                    pos = conf.GetPositions()
+                    for unit in _FindUnits(self.mol):
+                        for ring in unit.rings:
+                            face = _sandwich._GetFace(self.mol, unit, ring)
+                            if face is not None and _sandwich._FaceFrom3D(pos, unit, ring) != face:
+                                out['verified'] = False
         # atoms by their numbers in the output
         order = self._GetExportOrder()
         number = {idx: n for n, idx in enumerate(order)}
@@ -511,7 +531,7 @@ class Complex():
     def GetOutputAtoms(self, confId = 0):
         '''Returns the atoms of a conformer as they are written to an XYZ
         file: in the output order (see :meth:`GetNumbering`), with the
-        hydrogens of Cp rings that are added on export at the end
+        hydrogens of Cp and arene rings that are added on export at the end
         
         Arguments:
             confId (int): index of the conformer
@@ -530,11 +550,62 @@ class Complex():
             symbols.append('X' if symbol == '*' else symbol)
             pos = conf.GetAtomPosition(idx)
             coords.append([pos.x, pos.y, pos.z])
-        for add in self._GetOutputCpHydrogens(confId):
+        for add in self._GetOutputRingHydrogens(confId):
             symbols.append('H')
             coords.append(list(add['position']))
         
         return symbols, np.array(coords)
+
+
+    def GetCoordination(self):
+        '''Describes the coordination sphere: which atoms bind to the central
+        atom and to which ligands they belong. All atom numbers (from 0) are
+        those of :meth:`GetOutputAtoms` and of the XYZ files, including the
+        centroids "X" of haptic ligands. No conformer is needed.
+        
+        Returns:
+            dict: "central_atom" (number of the central atom), "geometry"
+                (e.g. "OH"), "charge" (total charge) and two lists.
+                
+                "sites" has a dictionary for each donor: "position" (its atom
+                map number), "atoms" (the donor atom, or all coordinated atoms
+                of a haptic ligand), "hapticity" (number of these atoms),
+                "centroid" (number of the centroid, None for a classical
+                donor) and "ligand" (index in "ligands").
+                
+                "ligands" has a dictionary for each ligand: "atoms" (all atoms
+                without centroids), "sites" (indexes in "sites"), "centroids"
+                and "charge" (formal charge)
+        '''
+        N = self.mol3D.GetNumAtoms()
+        number = {idx: n for n, idx in enumerate(self._GetExportOrder()[:N])}
+        # ligands: fragments of the complex without the central atom
+        ed = Chem.RWMol(self.mol3D)
+        for atom in self.mol3D.GetAtomWithIdx(self._idx_CA).GetNeighbors():
+            ed.RemoveBond(atom.GetIdx(), self._idx_CA)
+        fragments = [f for f in Chem.GetMolFrags(ed) if self._idx_CA not in f]
+        fragments.sort(key = lambda f: min(number[idx] for idx in f))
+        owner = {idx: i for i, f in enumerate(fragments) for idx in f}
+        centroids = set(self._haptic_DAs)
+        ligands = [{'atoms': sorted(number[idx] for idx in f if idx not in centroids),
+                    'sites': [],
+                    'centroids': sorted(number[idx] for idx in f if idx in centroids),
+                    'charge': sum(self.mol3D.GetAtomWithIdx(idx).GetFormalCharge() for idx in f)}
+                   for f in fragments]
+        # hydrogens of rings that are added on export
+        for k, anchor_idx in enumerate(self._FindLostRingHydrogens()):
+            ligands[owner[anchor_idx]]['atoms'].append(N + k)
+        # donors
+        sites = []
+        for idx in sorted(self._DAs, key = lambda idx: number[idx]):
+            haptic = idx in centroids
+            atoms = sorted(number[i] for i in self._haptic_DAs[idx]) if haptic else [number[idx]]
+            ligands[owner[idx]]['sites'].append(len(sites))
+            sites.append({'position': self._DAs[idx], 'atoms': atoms, 'hapticity': len(atoms),
+                          'centroid': number[idx] if haptic else None, 'ligand': owner[idx]})
+        
+        return {'central_atom': number[self._idx_CA], 'geometry': self.geom,
+                'charge': Chem.GetFormalCharge(self.mol), 'sites': sites, 'ligands': ligands}
 
 
     def _GetExportOrder(self):
@@ -601,6 +672,10 @@ class Complex():
                 if str(b.GetBondType()) == 'DATIVE']
         info.sort(key = lambda x: x[0])
         if len(info) == 0:
+            if _FindUnits(self.mol):
+                raise ValueError('Bad SMILES: no dative bonds. A metallocene is recognised as a part of a '
+                                 'ligand; if its metal is the central atom, write the rings as haptic '
+                                 'ligands, for example [*:1][C-]1C=CC=C1')
             raise ValueError('Bad SMILES: no dative bonds')
         # check number of central atoms
         CAs = set([_[2].GetIdx() for _ in info])
@@ -1114,9 +1189,16 @@ class Complex():
         return Xs
 
 
-    def _GetStereomers(self, regime = 'all', dropEnantiomers = True,
-                       minTransCycle = None, merRule = True, rules = 'filter'):
-        '''Generates stereomers in the order of generation, see GetStereomers'''
+    def _GetCandidates(self, regime = 'all', minTransCycle = None, merRule = True,
+                       rules = 'filter'):
+        '''SMILES of the possible stereomers, equal ones included
+        
+        Returns:
+            Tuple[List[List[Tuple[str, Tuple[str]]]], int]: for each combination
+            of the stereocentres of the ligands a list of SMILES and of the rules
+            that the arrangement of the donors breaks, and the number of
+            arrangements that were left out because of the rules
+        '''
         if rules not in ('filter', 'label'):
             raise ValueError('Bad rules value: must be "filter" or "label"')
         if regime not in ('CA', 'ligands', 'all'):
@@ -1140,6 +1222,9 @@ class Complex():
         else:
             idxs = [idx for idx, chi in _FindChiralCenters(mol, includeUnassigned = True) if chi == '?']
             idxs = [idx for idx in idxs if idx != self._idx_CA]
+            # the ring atoms of a metallocene unit are not independent, see below
+            rings = {idx for unit in _FindUnits(mol) for ring in unit.rings for idx in ring}
+            idxs = [idx for idx in idxs if idx not in rings]
             # drop P/As with nH > 2 # HINT: remove after fixing RDKit #3773
             drop = []
             for idx in idxs:
@@ -1157,7 +1242,8 @@ class Complex():
                 m = deepcopy(mol)
                 for idx, chi in zip(idxs, chis):
                     m.GetAtomWithIdx(idx).SetChiralTag(chi)
-                mols.append(m)
+                # both faces of planar-chiral rings of metallocene units
+                mols += _FaceCombinations(m) if rings else [m]
             # drop similar ones
             smiles = [_WriteSmiles(m) for m in mols]
             drop = []
@@ -1170,32 +1256,13 @@ class Complex():
             mols = [m for i, m in enumerate(mols) if i not in drop]
         # generate all CA isomers
         if regime == 'ligands':
-            # transform mols to Complex objects
-            stereomers = []
-            for m in mols:
-                stereomers.append( self._NewLike(_WriteSmiles(m)) )
-            # filter enantiomers
-            drop = []
-            for i in range(len(stereomers)-1):
-                if i in drop:
-                    continue
-                for j in range(i+1, len(stereomers)):
-                    if stereomers[i].IsEqual(stereomers[j]):
-                        drop.append(j)
-                    elif dropEnantiomers and stereomers[i].IsEnantiomer(stereomers[j]):
-                        drop.append(j)
-                        stereomers[i]._mirror = stereomers[j]
-            stereomers = [compl for i, compl in enumerate(stereomers) if i not in drop]
-            for compl in stereomers:
-                compl.rule_flags = ()
-            # return them
-            return stereomers
+            return [[(_WriteSmiles(m), ())] for m in mols], 0
         # find restrictions on DA positions
         pairs = self._FindNeighboringDAs(minTransCycle)
         mers = self._FindMerOnly() if merRule or rules == 'label' else []
         n_filtered = 0
         # generate all possible CA orientations
-        stereomers = []
+        groups = []
         for m in mols:
             addend = []
             for idx_sym in sorted(list(self._Syms[self.geom].keys())):
@@ -1221,11 +1288,22 @@ class Complex():
                 if flags and rules == 'filter':
                     n_filtered += 1
                     continue
-                addend.append( (m1, tuple(flags)) )
-            flags = [flags for m, flags in addend]
-            addend = [self._NewLike(_WriteSmiles(m)) for m, flags in addend]
-            for compl, fs in zip(addend, flags):
-                compl.rule_flags = fs
+                addend.append( (_WriteSmiles(m1), tuple(flags)) )
+            groups.append(addend)
+        
+        return groups, n_filtered
+    
+    
+    def _GetStereomers(self, regime = 'all', dropEnantiomers = True,
+                       minTransCycle = None, merRule = True, rules = 'filter'):
+        '''Generates stereomers in the order of generation, see GetStereomers'''
+        groups, n_filtered = self._GetCandidates(regime, minTransCycle, merRule, rules)
+        stereomers = []
+        for group in groups:
+            addend = []
+            for smiles, flags in group:
+                addend.append(self._NewLike(smiles))
+                addend[-1].rule_flags = flags
             # filter uniques
             drop = []
             for i in range(len(addend)-1):
@@ -1297,14 +1375,21 @@ class Complex():
                 the value of maxEmbedIterations as an attribute; set it to 0
                 before generating many more conformers for them
         '''
-        Xs = self.GetStereomers(regime, dropEnantiomers, minTransCycle,
-                                True, rules = 'label')
-        
-        for X in Xs:
-            X.maxEmbedIterations = maxEmbedIterations
+        Xs = self._GetAllStereomers(regime, dropEnantiomers, minTransCycle, maxEmbedIterations)
         
         return StereomerSearch(Xs, numConfs, maxAttempts, rmsThresh, randomSeed,
                                maxAttemptsContradict)
+    
+    
+    def _GetAllStereomers(self, regime = 'all', dropEnantiomers = True, minTransCycle = None,
+                          maxEmbedIterations = 50):
+        '''Stereomers for the exhaustive search, see FindStereomers'''
+        Xs = self.GetStereomers(regime, dropEnantiomers, minTransCycle,
+                                True, rules = 'label')
+        for X in Xs:
+            X.maxEmbedIterations = maxEmbedIterations
+        
+        return Xs
     
     
 #%% 3D Generation
@@ -1443,7 +1528,8 @@ class Complex():
         self.mol3Dx = ed.GetMol()
         Chem.SanitizeMol(self.mol3Dx)
         # prepare bounds matrix
-        X0 = rdDG.GetMoleculeBoundsMatrix(self.mol3Dx)
+        self._SetSandwiches()
+        X0 = self._GetRDKitBounds()
         # The sp2 typing of pi-bound haptic carbons is applied after the RDKit
         # bounds (an sp2 label on a four-neighbour carbon yields inconsistent
         # 1-3 bounds); it then governs UFF typing in the force field.
@@ -1518,7 +1604,7 @@ class Complex():
         # (b) CA↔haptic_atom: default 1,3 estimate is geometrically wrong for side-on ligation
         for idx, haptic_idxs in self._haptic_DAs.items():
             n_haptic = len(haptic_idxs)
-            d_c = self._HapticDist.get(n_haptic, 2.0)
+            d_c = self._GetHapticDistance(n_haptic)
             r   = self._HapticCentR.get(n_haptic, 1.20)
             # η²: distinguish σ-H₂ (both H) from η²-alkene (heavy atoms)
             is_sigma_h2 = False
@@ -1679,10 +1765,13 @@ class Complex():
         '''Sets MM parameters of X<-L bonds'''
         for idx in self._DAs:
             if idx in self._haptic_DAs:
-                # centroid atom: use tabulated M-centroid distance by hapticity
+                # centroid atom. The stiffness of a classical bond is needed
+                # for eta5 and eta6 rings: the contacts of the ring with the
+                # other ligands stretch a softer bond by 0.1-0.2 A
                 n_haptic = len(self._haptic_DAs[idx])
-                dist = self._HapticDist.get(n_haptic, 2.0)
-                k = self._FFParams['kXL']
+                dist = self._GetHapticDistance(n_haptic)
+                stiff = n_haptic in (5, 6) and not self._IsLegacy()
+                k = self._FFParams['kML'] if stiff else self._FFParams['kXL']
             else:
                 # classical donor: stiff bond holds the M-donor distance at its
                 # covalent target while the chelate bite angle (reset to the
@@ -1714,12 +1803,12 @@ class Complex():
             if DA in self._haptic_DAs:
                 continue  # haptic centroids: no hybridization-based angles
             # get neighbors
-            ns = self.mol3Dx.GetAtomWithIdx(DA).GetNeighbors()
+            ns = self._GetFFMol().GetAtomWithIdx(DA).GetNeighbors()
             ns = [n.GetIdx() for n in ns if n.GetIdx() != self._idx_CA]
             if not ns or len(ns) > 3:
                 continue
             # set angles
-            if len(ns) == 1 and str(self.mol3Dx.GetAtomWithIdx(ns[0]).GetHybridization()) == 'SP2':
+            if len(ns) == 1 and str(self._GetFFMol().GetAtomWithIdx(ns[0]).GetHybridization()) == 'SP2':
                 angle = self._FFParams['XLO']
                 k = self._FFParams['kXLO']
             else:
@@ -1728,7 +1817,7 @@ class Complex():
                          3: self._FFParams['XLA3']}[len(ns)]
                 # The hybridization of the donor decides: 120 deg for sp2
                 # donors (NHC carbenes, pyridines), 109.5 deg for sp3 ones.
-                if len(ns) == 2 and self.mol3Dx.GetAtomWithIdx(DA).GetHybridization() == Chem.HybridizationType.SP3:
+                if len(ns) == 2 and self._GetFFMol().GetAtomWithIdx(DA).GetHybridization() == Chem.HybridizationType.SP3:
                     angle = self._FFParams['XLA3']
                 k = self._FFParams['kXLA']
             for n in ns:
@@ -1748,17 +1837,17 @@ class Complex():
             if DA in self._haptic_DAs:
                 continue
             # get neighbors
-            ns = [_.GetIdx() for _ in self.mol3Dx.GetAtomWithIdx(DA).GetNeighbors()]
+            ns = [_.GetIdx() for _ in self._GetFFMol().GetAtomWithIdx(DA).GetNeighbors()]
             ns = [_ for _ in ns if _ != self._idx_CA]
             if not ns:
                 continue
             N = len(ns)
             # bonds
             for n in ns:
-                if AllChem.GetUFFBondStretchParams(self.mol3Dx, DA, n) is not None:
+                if AllChem.GetUFFBondStretchParams(self._GetFFMol(), DA, n) is not None:
                     continue
-                d = self._Rcov[self.mol3Dx.GetAtomWithIdx(n).GetAtomicNum()] + \
-                    self._Rcov[self.mol3Dx.GetAtomWithIdx(DA).GetAtomicNum()]
+                d = self._Rcov[self._GetFFMol().GetAtomWithIdx(n).GetAtomicNum()] + \
+                    self._Rcov[self._GetFFMol().GetAtomWithIdx(DA).GetAtomicNum()]
                 constraint = [DA, n, False, d, d, self._FFParams['kLA']]
                 self._bond_params.append(constraint)
                 self._ff.UFFAddDistanceConstraint(*constraint)
@@ -1766,23 +1855,23 @@ class Complex():
             if N < 2 or N > 3:
                 continue
             for n1, n2 in combinations(ns, r = 2):
-                if AllChem.GetUFFAngleBendParams(self.mol3Dx, n1, DA, n2) is not None:
+                if AllChem.GetUFFAngleBendParams(self._GetFFMol(), n1, DA, n2) is not None:
                     continue
                 a = self._FFParams['XLA2'] if N == 2 else self._FFParams['XLA3']
-                if self.mol3Dx.GetAtomWithIdx(DA).GetHybridization() == Chem.HybridizationType.SP3:
+                if self._GetFFMol().GetAtomWithIdx(DA).GetHybridization() == Chem.HybridizationType.SP3:
                     a = self._FFParams['XLA3']
                 constraint = [n1, DA, n2, False, a, a, self._FFParams['kALA']]
                 self._angle_params.append(constraint)
                 self._AddAngleConstraint(constraint)
             # L-A-B angles
             for n in ns:
-                atom = self.mol3Dx.GetAtomWithIdx(n)
+                atom = self._GetFFMol().GetAtomWithIdx(n)
                 n2s = [_.GetIdx() for _ in atom.GetNeighbors()]
                 N = len(n2s)
                 if N < 3 or N > 4:
                     continue
                 for n21, n22 in combinations(n2s, r = 2):
-                    if AllChem.GetUFFAngleBendParams(self.mol3Dx, n21, n, n22) is not None:
+                    if AllChem.GetUFFAngleBendParams(self._GetFFMol(), n21, n, n22) is not None:
                         continue
                     if str(atom.GetHybridization()) == 'SP2':
                         a = self._FFParams['XLA2']
@@ -1873,7 +1962,7 @@ class Complex():
             if centroid_idx in self._haptic_ring_DAs and n in (5, 6):
                 ordered_ring = self._haptic_ring_DAs[centroid_idx]
                 ring_radius = self._HapticCentR.get(n, d)
-                d_mx = self._HapticDist.get(n, 2.0)
+                d_mx = self._GetHapticDistance(n)
                 d_mc = (d_mx**2 + ring_radius**2)**0.5
                 ring_pos = {h_idx: i for i, h_idx in enumerate(ordered_ring)}
                 for i, h1 in enumerate(ordered_ring):
@@ -1889,10 +1978,13 @@ class Complex():
                                       self._FFParams['kLA']]
                         self._bond_params.append(constraint)
                         self._ff.UFFAddDistanceConstraint(*constraint)
+                # the distance to the centroid alone does not hold the ring: its
+                # atoms can leave the plane of the centroid
+                tol, k_mc = (0.30, self._FFParams['kLA']) if self._IsLegacy() else \
+                            (0.0, self._FFParams['kRing'])
                 for h_idx in ordered_ring:
                     constraint = [self._idx_CA, h_idx, False,
-                                  max(d_mc - 0.30, 0.5), d_mc + 0.30,
-                                  self._FFParams['kLA']]
+                                  max(d_mc - tol, 0.5), d_mc + tol, k_mc]
                     self._bond_params.append(constraint)
                     self._ff.UFFAddDistanceConstraint(*constraint)
                     constraint = [self._idx_CA, centroid_idx, h_idx, False,
@@ -2045,16 +2137,27 @@ class Complex():
         # Fe(II), Fe(III), Ru(II), Os(II), Mn(II), ...). The angles at the
         # central atom are set by the restraints of this class, so the label
         # that RDKit gives to other five-coordinate centres is used.
-        CA = self.mol3Dx.GetAtomWithIdx(self._idx_CA)
+        ffmol = self._GetFFMol()
+        CA = ffmol.GetAtomWithIdx(self._idx_CA)
         if CA.GetHybridization() == Chem.HybridizationType.SP3D:
             CA.SetHybridization(Chem.HybridizationType.SP3D2)
-        self._ff = AllChem.UFFGetMoleculeForceField(self.mol3Dx, confId = confId)
+        if self._sandwiches:
+            ffmol.RemoveAllConformers()
+            conf = Chem.Conformer(self.mol3Dx.GetConformer(confId))
+            conf.SetId(0)
+            ffmol.AddConformer(conf)
+            # a ring of a unit can be a fragment of its own in this molecule
+            self._ff = AllChem.UFFGetMoleculeForceField(ffmol, confId = 0,
+                                                        ignoreInterfragInteractions = False)
+        else:
+            self._ff = AllChem.UFFGetMoleculeForceField(ffmol, confId = confId)
         if self._ff_prepared:
             # restore them from saved params
             for constraint in self._angle_params:
                 self._AddAngleConstraint(constraint)
             for constraint in self._bond_params:
                 self._ff.UFFAddDistanceConstraint(*constraint)
+            self._SetRingHydrogens(confId)
             return
         # set ff parameters
         self._angle_params = []
@@ -2064,8 +2167,49 @@ class Complex():
         self._SetDonorAtomsAngles()
         self._SetDonorAtomsParams()
         self._SetHapticConstraints()
+        self._SetSandwichConstraints()
         self._SetDummiesBonds()
+        self._SetRingHydrogens(confId)
         self._ff_prepared = True
+    
+    
+    def _SetRingHydrogens(self, confId):
+        '''Keeps the place of the hydrogens that are added to Cp and arene
+        rings in the output (see _FindLostRingHydrogens): each is a point of the
+        force field with restraints to its ring and a shortest distance to
+        the other atoms. Without them other atoms move into this place.
+        Not applied in the legacy profile.'''
+        additions = [] if self._IsLegacy() else self._GetOutputRingHydrogens(confId)
+        if not additions:
+            return
+        k = self._FFParams['kLA']
+        D = Chem.GetDistanceMatrix(self.mol3Dx, force = True)
+        points = []
+        for add in additions:
+            anchor = add['anchor_idx']
+            centroid = [c for c, idx in self._haptic_anchor_DAs.items() if idx == anchor][0]
+            ring = self._haptic_ring_DAs[centroid]
+            pos = ring.index(anchor)
+            point = self._ff.AddExtraPoint(*[float(_) for _ in add['position']], fixed = False) - 1
+            # place in the ring plane
+            R = self._HapticCentR[len(ring)]
+            CC = 2*R*np.sin(np.pi/len(ring))
+            HCC = np.pi/2 + np.pi/len(ring)
+            d = (self._RingCH**2 + CC**2 - 2*self._RingCH*CC*np.cos(HCC))**0.5
+            targets = {anchor: self._RingCH, centroid: R + self._RingCH,
+                       ring[pos - 1]: d, ring[(pos + 1) % len(ring)]: d}
+            for idx, d in targets.items():
+                self._ff.UFFAddDistanceConstraint(idx, point, False, d, d, k)
+            # contacts
+            for atom in self.mol3Dx.GetAtoms():
+                idx = atom.GetIdx()
+                if idx in targets or idx == self._idx_CA or not atom.GetAtomicNum() or D[anchor][idx] < 2:
+                    continue
+                dmin = self._RingHContact[atom.GetAtomicNum() == 1]
+                self._ff.UFFAddDistanceConstraint(idx, point, False, dmin, 1000.0, k)
+            for other in points:
+                self._ff.UFFAddDistanceConstraint(other, point, False, self._RingHContact[True], 1000.0, k)
+            points.append(point)
     
     
     def _CheckStereoCA(self, confId):
@@ -2089,6 +2233,151 @@ class Complex():
             Vs.append(_CalcTHVolume(conf, [DAs[idx] for idx in idxs]))
         
         return sum(Vs) > self._MinVs[self.geom] # sum(Vs) > 0
+
+
+    # metallocene units inside ligands (see mace/_sandwich.py)
+    
+    _sandwiches = ()
+    
+    def _SetSandwiches(self):
+        '''Finds the metallocene units and prepares the molecules that stand for
+        mol3Dx in the force field and in the distance geometry'''
+        self._sandwiches = _sandwich._FindUnits(self.mol3Dx)
+        self._sandwich_metals = [self.mol3Dx.GetAtomWithIdx(unit.metal).GetAtomicNum()
+                                 for unit in self._sandwiches]
+        self._ffmol = self._embedmol = None
+        if self._sandwiches:
+            self._ffmol = _sandwich._GetModel(self.mol3Dx, self._sandwiches)
+            self._embedmol = _sandwich._GetEmbedModel(self.mol3Dx, self._ffmol, self._sandwiches)
+
+
+    def _GetFFMol(self):
+        '''Molecule that the force field is made for'''
+        
+        return self._ffmol if self._sandwiches else self.mol3Dx
+
+
+    def _GetRDKitBounds(self):
+        '''Distance bounds of RDKit, with those of the metallocene units
+        taken from their template'''
+        X = rdDG.GetMoleculeBoundsMatrix(self._GetFFMol())
+        if self._sandwiches:
+            _sandwich._SetBounds(X, self.mol3Dx, self._sandwich_metals, self._sandwiches)
+        
+        return X
+
+
+    def _Embed(self, params, faces = True):
+        '''AllChem.EmbedMolecule for mol3Dx
+        
+        Arguments:
+            params (Type[rdDG.EmbedParameters]): parameters;
+            faces (bool): make RDKit put the metal of a metallocene unit on the
+                right side of a planar-chiral ring; if False, the face
+                is only checked afterwards
+        
+        Returns:
+            int: index of the new conformer or -1
+        '''
+        if not self._sandwiches:
+            return AllChem.EmbedMolecule(self.mol3Dx, params)
+        if params.clearConfs:
+            self.mol3Dx.RemoveAllConformers()
+        # the metal of a unit is not bonded in this molecule
+        params.embedFragmentsSeparately = False
+        mol = Chem.Mol(self._embedmol if faces else self._ffmol)
+        flag = AllChem.EmbedMolecule(mol, params)
+        if flag == -1:
+            return -1
+        
+        return self.mol3Dx.AddConformer(mol.GetConformer(flag), assignId = True)
+
+
+    def _PlaceSandwiches(self, confId, skip = ()):
+        '''Puts the templates in the places of the metallocene units, except
+        those with atoms in "skip"'''
+        conf = self.mol3Dx.GetConformer(confId)
+        for unit, metal in zip(self._sandwiches, self._sandwich_metals):
+            if unit.metal not in skip:
+                _sandwich._PlaceTemplate(conf, metal, unit)
+
+
+    def _MatchFaces(self, core_mol, confId, match):
+        '''Of the ways to map the core onto the complex, returns one in which
+        the coordinates of the core have the faces of the planar-chiral rings
+        of the complex. A ring that is not chiral in the core can be mapped
+        in two ways, and one of them is the mirror image.'''
+        if not self._sandwiches:
+            return match
+        coords = core_mol.GetConformer(confId).GetPositions()
+        def fits(match):
+            pos = {idx: coords[i] for i, idx in enumerate(match)}
+            for unit in self._sandwiches:
+                for ring in unit.rings:
+                    face = _sandwich._GetFace(self.mol3Dx, unit, ring)
+                    if face is None or unit.metal not in pos or any(idx not in pos for idx in ring):
+                        continue
+                    P = np.array([pos[idx] for idx in ring] + [pos[unit.metal]])
+                    fake = _sandwich._Unit(len(ring), [list(range(len(ring)))])
+                    if _sandwich._FaceFrom3D(P, fake, fake.rings[0]) != face:
+                        return False
+            return True
+        if fits(match):
+            return match
+        for other in self.mol3Dx.GetSubstructMatches(core_mol, useChirality = True,
+                                                     uniquify = False, maxMatches = 10000):
+            if self._idx_CA in other and fits(other):
+                return other
+        
+        return match
+
+
+    def _CheckSandwiches(self, confId):
+        '''Returns the problem with the metallocene units (shape, face of a
+        planar-chiral ring), or None'''
+        if not self._sandwiches:
+            return None
+        pos = self.mol3Dx.GetConformer(confId).GetPositions()
+        
+        return _sandwich._CheckShape(self.mol3Dx, self._sandwich_metals, self._sandwiches, pos)
+
+
+    def _SetSandwichConstraints(self):
+        '''Sets MM parameters of the metallocene units: distances of the template,
+        and the shortest distances from the metal to the atoms around the unit'''
+        ks = {'metal': self._FFParams['kRing'], 'ring': self._FFParams['kRing'],
+              'rings': self._FFParams['kLA'], 'sub': self._FFParams['kLA']}
+        for unit, metal in zip(self._sandwiches, self._sandwich_metals):
+            n0 = len(self._bond_params)
+            own = {unit.metal}
+            for i, j, dmin, dmax, kind in _sandwich._GetTargets(self.mol3Dx, metal, unit):
+                own.update((i, j))
+                self._bond_params.append([i, j, False, dmin, dmax, ks[kind]])
+            for atom in self.mol3Dx.GetAtoms():
+                if atom.GetIdx() in own or not atom.GetAtomicNum():
+                    continue
+                dmin = 2.6 if atom.GetAtomicNum() == 1 else 3.1
+                self._bond_params.append([atom.GetIdx(), unit.metal, False, dmin, 1000.0,
+                                          self._FFParams['kLA']])
+            for constraint in self._bond_params[n0:]:
+                self._ff.UFFAddDistanceConstraint(*constraint)
+
+
+    def _Minimize(self, confId, maxIts):
+        '''Minimizes the energy of the conformer with the current force field'''
+        if not self._sandwiches:
+            self._ff.Initialize()
+            return self._ff.Minimize(maxIts = maxIts)
+        # the force field works on the coordinates of its own molecule
+        conf, own = self.mol3Dx.GetConformer(confId), self._ffmol.GetConformer(0)
+        for i in range(conf.GetNumAtoms()):
+            own.SetAtomPosition(i, conf.GetAtomPosition(i))
+        self._ff.Initialize()
+        flag = self._ff.Minimize(maxIts = maxIts)
+        for i in range(conf.GetNumAtoms()):
+            conf.SetAtomPosition(i, own.GetAtomPosition(i))
+        
+        return flag
 
 
     def _ResetBoundsAcrossCA(self, X, resetLower = True):
@@ -2181,11 +2470,28 @@ class Complex():
         return False
 
 
+    def _GetHapticDistance(self, n_haptic):
+        '''Target distance between the central atom and the centroid of a
+        haptic ligand. For eta5 and eta6 rings it follows from the metal-carbon
+        distance (sum of covalent radii) and the radius of the ring. A value set
+        in _HapticDist has priority; it is also used for the other ligands.'''
+        if self._IsLegacy():
+            return self._HapticDistLegacy.get(n_haptic, 2.0)
+        if n_haptic in self._HapticDist:
+            return self._HapticDist[n_haptic]
+        anum = self.mol.GetAtomWithIdx(self._idx_CA).GetAtomicNum()
+        if n_haptic in (5, 6) and anum in self._HapticRcov:
+            d_mc = self._HapticRcov[anum] + self._HapticRcov[6]
+            return (d_mc**2 - self._HapticCentR[n_haptic]**2)**0.5
+        
+        return self._HapticDistLegacy.get(n_haptic, 2.0)
+
+
     def _GetCentralAtomDistanceTarget(self, idx):
         '''Returns the target distance between the central atom and a donor.'''
         if idx in self._haptic_DAs:
             n_haptic = len(self._haptic_DAs[idx])
-            return self._HapticDist.get(n_haptic, 2.0)
+            return self._GetHapticDistance(n_haptic)
 
         ca_anum = self.mol3Dx.GetAtomWithIdx(self._idx_CA).GetAtomicNum()
         da_anum = self.mol3Dx.GetAtomWithIdx(idx).GetAtomicNum()
@@ -2219,6 +2525,28 @@ class Complex():
         return lower, upper
 
 
+    def _CheckChalcogens(self, confId):
+        '''Checks the configuration of three-coordinate stereocentres
+        (coordinated S and Se atoms); RDKit 2020.09 does not always keep it
+
+        Returns:
+            Optional[str]: description of the problem, None if there is none
+        '''
+        CHIs = {Chem.ChiralType.CHI_TETRAHEDRAL_CCW: 1, Chem.ChiralType.CHI_TETRAHEDRAL_CW: -1}
+        conf = self.mol3Dx.GetConformer(confId)
+        for idx in self._DAs:
+            atom = self.mol3Dx.GetAtomWithIdx(idx)
+            if atom.GetAtomicNum() not in _Chalcogens or atom.GetDegree() != 3 or \
+               atom.GetChiralTag() not in CHIs:
+                continue
+            pos = np.array(conf.GetAtomPosition(idx))
+            a, b, c = [np.array(conf.GetAtomPosition(_.GetOtherAtomIdx(idx))) - pos for _ in atom.GetBonds()]
+            if a.dot(np.cross(b, c))*CHIs[atom.GetChiralTag()] <= 0:
+                return f'wrong configuration of the {atom.GetSymbol()} donor atom'
+        
+        return None
+    
+    
     def _CheckConformerGeometry(self, confId, energy):
         '''Checks that an optimized conformer has a plausible donor shell.'''
         # Legacy profile: complexes with a haptic ligand are not checked at all.
@@ -2245,6 +2573,9 @@ class Complex():
                     f'{symbol}-CA distance {dist:.2f} A outside '
                     f'{lower:.2f}-{upper:.2f} A'
                 )
+        problem = self._CheckSandwiches(confId) or self._CheckChalcogens(confId)
+        if problem:
+            return False, problem
         # Short contacts (not in the legacy profile)
         if not self._IsLegacy():
             contact = self._FindShortContact(confId)
@@ -2257,9 +2588,51 @@ class Complex():
     # atoms separated by three or more bonds must not be closer than this
     # fraction of the sum of their van der Waals radii
     _MinContact = 0.5
+    # largest allowed distance of a core atom from its place in constrained
+    # embedding, A (atoms of a mirrored Cp ring are off by more than 2 A)
+    _MaxCoreShift = 1.0
     # iterations of one distance-geometry embedding call (0: RDKit default,
     # ten per atom); FindStereomers lowers it for unlikely stereomers
     maxEmbedIterations = 0
+    # time limit for one conformer, all attempts together, s (0: no limit)
+    maxEmbedTime = 0
+    
+    def _SetTimeLimit(self, params, deadline):
+        '''Limits one distance-geometry embedding call to the time that is
+        left (in whole seconds). RDKit versions without the parameter
+        "timeout" finish the attempt before the limit has an effect.
+        
+        Arguments:
+            params (Optional[Type[rdDG.EmbedParameters]]): parameters to change
+            deadline (Optional[float]): time (time.monotonic), None: no limit
+        
+        Returns:
+            bool: False if no time is left
+        '''
+        if deadline is None:
+            return True
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return False
+        if hasattr(params, 'timeout'):
+            params.timeout = max(1, int(np.ceil(left)))
+        
+        return True
+    
+    
+    def _GetDeadline(self):
+        '''End of the time given to one conformer, or None'''
+        if self.maxEmbedTime < 0:
+            raise ValueError('maxEmbedTime must be zero (no limit) or positive')
+        self._out_of_time = False
+        
+        return time.monotonic() + self.maxEmbedTime if self.maxEmbedTime else None
+    
+    
+    def _SetOutOfTime(self):
+        self._out_of_time = True
+        self._last_embedding_failure = f'time limit of {self.maxEmbedTime:g} s reached'
+    
     
     def _FindShortContact(self, confId):
         '''Finds a pair of atoms that are separated by three or more bonds
@@ -2304,8 +2677,7 @@ class Complex():
         self._RaiseErrorInit()
         # optimization
         self._SetForceField(confId)
-        self._ff.Initialize()
-        flag = self._ff.Minimize(maxIts = maxIts)
+        flag = self._Minimize(confId, maxIts)
         # energy
         E = self._ff.CalcEnergy()
         conf3Dx = self.mol3Dx.GetConformer(confId)
@@ -2376,7 +2748,11 @@ class Complex():
         attempt = maxAttempts
         self._last_embedding_failure = None
         self._last_optimization_status = None
+        deadline = self._GetDeadline()
         while flag == -1 and attempt > 0:
+            if not self._SetTimeLimit(params, deadline):
+                self._SetOutOfTime()
+                break
             attempt -= 1
             if randomSeed >= 0:
                 params.randomSeed = (randomSeed + maxAttempts - attempt - 1) % 2147483647
@@ -2387,14 +2763,14 @@ class Complex():
                 else:
                     params.SetBoundsMat(self._boundsMatrixAlt)
             # embedding
-            flag = AllChem.EmbedMolecule(self.mol3Dx, params)
+            flag = self._Embed(params)
             if flag == -1:
                 self._last_embedding_failure = 'distance-geometry embedding failed'
                 continue
+            self._PlaceSandwiches(flag)
             # optimization (not self.Optimize: the structure is checked first)
             self._SetForceField(flag)
-            self._ff.Initialize()
-            self._last_optimization_status = self._ff.Minimize(maxIts = 1000)
+            self._last_optimization_status = self._Minimize(flag, 1000)
             E = self._ff.CalcEnergy()
             # check chiral centers from 3D; a mirror image of the required
             # arrangement is reflected (not in the legacy profile)
@@ -2499,6 +2875,7 @@ class Complex():
             raise ValueError('Bad core: core is not a substructure of the complex')
         if self._idx_CA not in match:
             raise ValueError('Bad core: core must contain the central atom')
+        match = self._MatchFaces(core_mol, confId, match)
         # prepare embed params
         coordMap = {}
         coreConf = core_mol.GetConformer(confId)
@@ -2523,7 +2900,7 @@ class Complex():
             for idx in add:
                 coordMap[idx] = dummy.GetConformer().GetAtomPosition(dummyMap[idx])
         # set bounds matrix
-        BM = rdDG.GetMoleculeBoundsMatrix(self.mol3Dx)
+        BM = self._GetRDKitBounds()
         for (i, ri), (j, rj) in combinations(coordMap.items(), r = 2):
             d = sum([_**2 for _ in list(ri-rj)])**0.5
             BM[min(i,j)][max(i,j)] = d + deltaR
@@ -2533,21 +2910,47 @@ class Complex():
         params.clearConfs = clearConfs
         params.enforceChirality = True
         params.useRandomCoords = useRandomCoords
-        params.SetBoundsMat(BM)
+        # A coordinate map in the parameters needs RDKit 2023.09 or later.
+        # Haptic complexes need it together with the bounds matrix, for both
+        # engines: the bounds of RDKit contradict the position of the centroid
+        # and the coordinate map alone fails, while distances alone do not tell
+        # a ring from its mirror image.
+        hasCoordMap = hasattr(params, 'SetCoordMap') and not self._IsLegacy()
+        haptic = bool(self._haptic_DAs or self._sandwiches)
+        # (metallocene units are embedded with their own molecule, see _Embed)
+        useParams = engine == 'boundsMatrix' or hasCoordMap or bool(self._sandwiches)
+        if engine == 'boundsMatrix' or haptic:
+            params.SetBoundsMat(BM)
+        else:
+            # as in the call without the parameters object
+            params.useExpTorsionAnglePrefs = True
+            params.useBasicKnowledge = True
+        if hasCoordMap and (engine == 'coordMap' or haptic) and \
+           len(coordMap) < self.mol3Dx.GetNumAtoms():
+            params.SetCoordMap(coordMap)
         # embedding
         flag = -1
         attempt = maxAttempts
+        self._last_embedding_failure = None
+        deadline = self._GetDeadline()
         while flag == -1 and attempt > 0:
+            if not self._SetTimeLimit(params, deadline):
+                self._SetOutOfTime()
+                break
             attempt -= 1
-            if engine == 'coordMap':
+            if not useParams:
                 flag = AllChem.EmbedMolecule(self.mol3Dx, coordMap = coordMap,
                                              clearConfs = clearConfs,
                                              useRandomCoords = useRandomCoords,
                                              enforceChirality = True)
-            elif engine == 'boundsMatrix':
-                flag = AllChem.EmbedMolecule(self.mol3Dx, params)
+            else:
+                # without the coordinate map RDKit often rejects a ring with
+                # fixed distances because its atoms are flat
+                flag = self._Embed(params, faces = hasCoordMap)
             if flag == -1:
+                self._last_embedding_failure = 'distance-geometry embedding failed'
                 continue
+            self._PlaceSandwiches(flag, skip = match)
             # set ff
             self._SetForceField(flag)
             # reorient core
@@ -2562,12 +2965,27 @@ class Complex():
                 self._ff.UFFAddDistanceConstraint(pIdx, match[i], False, 0, 0,
                                                   self._FFParams['tether'])
             # optimize
-            self._ff.Initialize()
-            self._ff.Minimize(maxIts = 1000)
+            self._Minimize(flag, 1000)
             rms = AllChem.AlignMol(self.mol3Dx, core_mol, prbCid = flag, refCid = confId,
                                    atomMap = algMap, maxIters = 200)
             # check chiral centers from 3D
             if not self._CheckStereoCA(flag):
+                self._last_embedding_failure = 'central-atom stereochemistry check failed'
+                self.mol3Dx.RemoveConformer(flag)
+                flag = -1
+                continue
+            # check that no part of the core (a ring of a sandwich) is mirrored
+            # or turned (not in the legacy profile)
+            shift = max((self.mol3Dx.GetConformer(flag).GetAtomPosition(idx) -
+                         coreConf.GetAtomPosition(i)).Length() for i, idx in enumerate(match))
+            if shift > self._MaxCoreShift and not self._IsLegacy():
+                self._last_embedding_failure = f'an atom of the core is {shift:.2f} A from its place'
+                self.mol3Dx.RemoveConformer(flag)
+                flag = -1
+                continue
+            problem = self._CheckSandwiches(flag) or self._CheckChalcogens(flag)
+            if problem:
+                self._last_embedding_failure = problem
                 self.mol3Dx.RemoveConformer(flag)
                 flag = -1
                 continue
@@ -2757,9 +3175,11 @@ class Complex():
             useRandomCoords (bool): use random coordinates during embedding
                 (using False is not recommended);
             maxAttempts (int): maximal number of attempts to generate a conformer;
-            rmsThresh (float): if RMSD between two conformers is lower than this value,
-                one of two conformers is dropped from output. If -1, no RMSD filtration
-                is applied;
+            rmsThresh (float): if RMSD between two conformers is lower than this value, A,
+                the one with the higher energy is dropped. Hydrogens on carbon atoms are
+                not compared, and exchanged equal atoms (and the mirror image of an
+                achiral complex) are not a difference. Use 0.1 to remove only
+                duplicates. If -1, no RMSD filtration is applied;
             randomSeed (int): initial seed; -1 preserves unseeded behavior.
                 Each conformer gets a separate block of maxAttempts seeds.
         
@@ -2769,6 +3189,7 @@ class Complex():
         self._RaiseErrorInit()
         if randomSeed < -1:
             raise ValueError('randomSeed must be -1 or non-negative')
+        closeness = ConformerComparison(self) if rmsThresh != -1 else None
         # generate 3D
         flags = []
         for i in range(numConfs):
@@ -2776,29 +3197,109 @@ class Complex():
             flag = self.AddConformer(clearConfs = clearConfsIter,
                                      useRandomCoords = useRandomCoords,
                                      maxAttempts = maxAttempts,
-                                     randomSeed = -1 if randomSeed == -1 else
-                                         (randomSeed + i * maxAttempts) % 2147483647)
-            # check flag and rms
+                                     randomSeed = self._GetConformerSeed(randomSeed, i, maxAttempts))
             if flag == -1:
+                if self._out_of_time and not flags:
+                    break
                 continue
-            if rmsThresh == -1:
-                flags.append(flag)
-                continue
-            # check rms with previous conformers
-            if self._IsCloseConformer(flag, flags, rmsThresh):
-                self.RemoveConformer(flag)
-            else:
-                flags.append(flag)
+            flags.append(flag)
+            if rmsThresh != -1:
+                flags = self._DropCloseConformer(flags, rmsThresh, closeness)
         
-        return flags
+        return self._CloseGapsInConfIds(flags)
     
     
-    def _IsCloseConformer(self, confId, confIds, rmsThresh):
-        '''Checks if RMSD between the conformer and one of the others is lower
-        than the threshold'''
-        mol = Chem.Mol(self.mol3D) # the calculation of RMSD moves conformers
+    @staticmethod
+    def _GetConformerSeed(randomSeed, i, maxAttempts = 10):
+        '''Seed of the i-th conformer in AddConformers: each attempt has its own'''
+        return -1 if randomSeed == -1 else (randomSeed + i * maxAttempts) % 2147483647
+    
+    
+    def _GetConformerData(self, confId):
+        '''Coordinates of all atoms, helper dummies included, and properties of
+        a conformer. In contrast to a pickled Mol, nothing is rounded'''
+        conf = self.mol3Dx.GetConformer(confId)
         
-        return any(AllChem.GetConformerRMS(mol, cid, confId) < rmsThresh for cid in confIds)
+        return {'coords': conf.GetPositions(), 'E': conf.GetDoubleProp('E'),
+                'status': conf.GetIntProp('MinimizeStatus')}
+    
+    
+    def _SetConformers(self, found, rmsThresh = -1):
+        '''Replaces the conformers by those that were generated with copies of
+        the complex, in the same way as AddConformers would do it
+        
+        Arguments:
+            found (List[Tuple[Optional[dict], bool]]): for each requested
+                conformer its data (see _GetConformerData; None if it was not
+                found), and whether the time limit was exceeded;
+            rmsThresh (float): see AddConformers.
+        
+        Returns:
+            List[int]: which of them are left
+        '''
+        if not self._embedding_prepared:
+            self._SetEmbedding()
+        self.RemoveAllConformers()
+        closeness = ConformerComparison(self) if rmsThresh != -1 else None
+        flags, source = [], {}
+        for i, (data, out_of_time) in enumerate(found):
+            if data is None:
+                if out_of_time and not flags:
+                    break
+                continue
+            for mol in (self.mol3Dx, self.mol3D, self.mol):
+                conf = Chem.Conformer(mol.GetNumAtoms())
+                for idx in range(mol.GetNumAtoms()):
+                    conf.SetAtomPosition(idx, [float(x) for x in data['coords'][idx]])
+                conf.SetDoubleProp('E', data['E'])
+                conf.SetDoubleProp('EmbedRMS', -1)
+                conf.SetIntProp('MinimizeStatus', data['status'])
+                flag = mol.AddConformer(conf, assignId = True)
+            source[flag] = i
+            flags.append(flag)
+            if rmsThresh != -1:
+                flags = self._DropCloseConformer(flags, rmsThresh, closeness)
+        left = [source[flag] for flag in flags]
+        self._CloseGapsInConfIds(flags)
+        
+        return left
+    
+    
+    def _CloseGapsInConfIds(self, confIds):
+        '''Gives the lowest free IDs to the conformers, in the same order, and
+        returns them'''
+        others = set(self._GetConfIds()) - set(confIds)
+        free = (i for i in range(len(others) + len(confIds)) if i not in others)
+        new = [i for i, _ in zip(free, confIds)]
+        for old, idx in zip(confIds, new):
+            # old >= idx, and idx is free: both lists ascend
+            if old != idx:
+                for mol in (self.mol3Dx, self.mol3D, self.mol):
+                    mol.GetConformer(old).SetId(idx)
+        
+        return new
+    
+    
+    def _DropCloseConformer(self, confIds, rmsThresh, closeness):
+        '''Compares the last conformer with the others. If the RMSD of a pair is
+        lower than the threshold, removes the one with the higher energy.
+        Returns IDs of the remaining conformers'''
+        new = confIds[-1]
+        if self._IsLegacy():
+            mol = Chem.Mol(self.mol3D) # the calculation of RMSD moves conformers
+            close = [idx for idx in confIds[:-1] if AllChem.GetConformerRMS(mol, idx, new) < rmsThresh]
+            drop = [new] if close else []
+        else:
+            # IDs of removed conformers are used again
+            closeness.Forget(new)
+            close = [idx for idx in confIds[:-1] if closeness.IsClose(idx, new, rmsThresh)]
+            # equal within the accuracy of the minimization: keep the older one
+            E = self.GetConfEnergy(new) + 0.01
+            drop = [new] if any(self.GetConfEnergy(idx) <= E for idx in close) else close
+        for idx in drop:
+            self.RemoveConformer(idx)
+        
+        return [idx for idx in confIds if idx not in drop]
     
     
     def AddConstrainedConformers(self, core, confId = 0, numConfs = 10,
@@ -2822,14 +3323,17 @@ class Complex():
                     - "coordMap": preferable choice, uses additional MM constraints;
                     - "boundsMatrix": pure BoundsMatrix modification
             deltaR (float): distances in boundsMatrix are set as d_core +/- deltaR
-            rmsThresh (float): if RMSD between two conformers is lower than this value,
-                one of two conformers is dropped from output. If -1, no RMSD filtration
-                is applied. 
+            rmsThresh (float): if RMSD between two conformers is lower than this value, A,
+                the one with the higher energy is dropped. Hydrogens on carbon atoms are
+                not compared, and exchanged equal atoms are not a difference. Use 0.1
+                to remove only duplicates. If -1, no RMSD filtration is applied.
         
         Returns:
             List[int]: indexes of the generated conformers, empty list if generation fails
         '''
         self._RaiseErrorInit()
+        # the place of the core is fixed, so mirror images are different
+        closeness = ConformerComparison(self, mirror = False) if rmsThresh != -1 else None
         # generate 3D
         flags = []
         for i in range(numConfs):
@@ -2839,19 +3343,15 @@ class Complex():
                                                 useRandomCoords = useRandomCoords,
                                                 maxAttempts = maxAttempts,
                                                 engine = engine, deltaR = deltaR)
-            # check flag and rms
             if flag == -1:
+                if self._out_of_time and not flags:
+                    break
                 continue
-            if rmsThresh == -1:
-                flags.append(flag)
-                continue
-            # check rms with previous conformers
-            if self._IsCloseConformer(flag, flags, rmsThresh):
-                self.RemoveConformer(flag)
-            else:
-                flags.append(flag)
+            flags.append(flag)
+            if rmsThresh != -1:
+                flags = self._DropCloseConformer(flags, rmsThresh, closeness)
         
-        return flags
+        return self._CloseGapsInConfIds(flags)
     
     
 #%% MolSimplify helper
@@ -2908,23 +3408,44 @@ class Complex():
     
 #%% Output
 
-    def _GetOutputCpHydrogens(self, confId):
-        '''Returns missing Cp-anchor H atoms to append in XYZ output.'''
-        if not getattr(self, '_haptic_anchor_DAs', None):
-            return []
-        conf = self.mol3Dx.GetConformer(confId)
+    _RingCH = 1.08 # length of the C-H bond of a ring, A
+    # shortest distances from this hydrogen to other atoms and to hydrogens, A
+    _RingHContact = (2.4, 2.0)
+    
+    def _FindLostRingHydrogens(self):
+        '''Anchor atoms of Cp and arene rings that have lost their hydrogen.
+        
+        A ring can be written with the centroid bonded to one of its atoms,
+        for example [*:1]c1ccccc1. The bond to the centroid then takes the
+        place of the hydrogen of this atom, and RDKit does not add it.
+        
+        Returns:
+            List[int]: indexes of the anchor atoms
+        '''
         out = []
         for centroid_idx, anchor_idx in self._haptic_anchor_DAs.items():
             ring = self._haptic_ring_DAs.get(centroid_idx, [])
             anchor = self.mol.GetAtomWithIdx(anchor_idx)
-            if len(ring) != 5 or anchor.GetFormalCharge() != -1:
+            if anchor.GetTotalNumHs(includeNeighbors = True):
                 continue
-            extra_subs = [
-                nbr.GetIdx() for nbr in anchor.GetNeighbors()
-                if nbr.GetIdx() not in ring and nbr.GetIdx() != centroid_idx and nbr.GetAtomicNum() != 1
-            ]
-            if extra_subs:
+            if any(nbr.GetIdx() not in ring and nbr.GetIdx() != centroid_idx
+                   for nbr in anchor.GetNeighbors()):
                 continue
+            out.append(anchor_idx)
+        
+        return out
+
+
+    def _GetOutputRingHydrogens(self, confId):
+        '''Lost hydrogens of Cp and arene rings with their positions, to append
+        in the output (see _FindLostRingHydrogens). _SetRingHydrogens keeps
+        the place free in the force field.'''
+        conf = self.mol3Dx.GetConformer(confId)
+        rings = {anchor: self._haptic_ring_DAs[c] for c, anchor in self._haptic_anchor_DAs.items()
+                 if c in self._haptic_ring_DAs}
+        out = []
+        for anchor_idx in self._FindLostRingHydrogens():
+            ring = rings[anchor_idx]
             pos_in_ring = ring.index(anchor_idx)
             n1 = ring[(pos_in_ring - 1) % len(ring)]
             n2 = ring[(pos_in_ring + 1) % len(ring)]
@@ -2936,25 +3457,35 @@ class Complex():
             v1 /= np.linalg.norm(v1)
             v2 /= np.linalg.norm(v2)
             direction = -(v1 + v2)
-            if np.linalg.norm(direction) < 1e-8:
-                continue
             direction /= np.linalg.norm(direction)
             out.append({
                 'anchor_idx': anchor_idx,
-                'position': p0 + 1.08 * direction,
+                'position': p0 + self._RingCH * direction,
             })
 
         return out
 
 
-    def _AddOutputCpHydrogens(self, mol, additions):
-        '''Adds missing Cp-anchor H atoms to a temporary output molecule copy.'''
+    def _AddOutputRingHydrogens(self, mol, additions):
+        '''Adds the lost hydrogens of Cp and arene rings to a copy of the
+        molecule. The anchor atom has four single bonds then: its charge is
+        removed (Cp), or its double bond becomes a single one and leaves an
+        unpaired electron on the neighbour (arene). ComplexFromXYZFile
+        restores the original ring.'''
         if not additions:
             return mol
         mol = deepcopy(mol)
         Chem.Kekulize(mol, clearAromaticFlags = True)
         for add in additions:
-            mol.GetAtomWithIdx(add['anchor_idx']).SetFormalCharge(0)
+            anchor = mol.GetAtomWithIdx(add['anchor_idx'])
+            anchor.SetFormalCharge(0)
+            anchor.SetNumRadicalElectrons(0)
+            for bond in anchor.GetBonds():
+                if bond.GetBondType() == Chem.BondType.DOUBLE:
+                    bond.SetBondType(Chem.BondType.SINGLE)
+                    nbr = bond.GetOtherAtom(anchor)
+                    nbr.SetNoImplicit(True)
+                    nbr.SetNumRadicalElectrons(1)
         ed = Chem.EditableMol(mol)
         for add in additions:
             idx_h = ed.AddAtom(Chem.Atom(1))
@@ -2986,7 +3517,7 @@ class Complex():
         each atom of the coordinate block, so the file can be read back.
         
         Arguments:
-            n_generated (int): number of hydrogens of Cp rings added on
+            n_generated (int): number of hydrogens of Cp and arene rings added on
                 export, they are the last atoms;
             confId (Optional[int]): conformer to verify the IUPAC
                 descriptors against
@@ -3027,9 +3558,9 @@ class Complex():
         Returns:
             str: text block of the XYZ file
         '''
-        additions = self._GetOutputCpHydrogens(confId)
-        mol3D = self._AddOutputCpHydrogens(self.mol3D, additions)
-        mol3Dx = self._AddOutputCpHydrogens(self.mol3Dx, additions)
+        additions = self._GetOutputRingHydrogens(confId)
+        mol3D = self._AddOutputRingHydrogens(self.mol3D, additions)
+        mol3Dx = self._AddOutputRingHydrogens(self.mol3Dx, additions)
         # coordinates
         xyz = []
         conf = self.mol3Dx.GetConformer(confId)

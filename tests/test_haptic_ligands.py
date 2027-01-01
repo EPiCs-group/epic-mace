@@ -304,15 +304,15 @@ class TestCymantrene:
         assert np.isfinite(self.c.GetConfEnergy(flag))
 
     def test_mn_centroid_distance_reasonable(self):
-        """Mn-centroid distance should be close to the eta5 Cp default."""
+        """Mn-centroid distance should be close to the target for eta5 Cp."""
         flag = self.c.AddConformer(maxAttempts=20)
         assert flag >= 0
         conf = self.c.mol3D.GetConformer(flag)
         centroid_idx = list(self.c._haptic_DAs.keys())[0]
         dist = _dist(conf, self.c._idx_CA, centroid_idx)
-        expected = Complex._HapticDist[5]
-        assert abs(dist - expected) < 0.5, (
-            f"Mn-centroid distance {dist:.2f} A differs from HapticDist[5]={expected} A by more than 0.5 A"
+        expected = self.c._GetHapticDistance(5)
+        assert abs(dist - expected) < 0.1, (
+            f"Mn-centroid distance {dist:.2f} A differs from the target {expected:.2f} A by more than 0.1 A"
         )
 
     # --- stereomer search ---
@@ -980,13 +980,13 @@ class TestCpStarMnComplex:
         assert np.isfinite(self.c.GetConfEnergy(flag))
 
     def test_mn_centroid_distance_reasonable(self):
-        """Mn-centroid distance should be close to the eta5 Cp default."""
+        """Mn-centroid distance should be close to the target for eta5 Cp."""
         flag = self.c.AddConformer(maxAttempts=20)
         assert flag >= 0
         conf = self.c.mol3D.GetConformer(flag)
         centroid_idx = list(self.c._haptic_DAs.keys())[0]
         dist = _dist(conf, self.c._idx_CA, centroid_idx)
-        expected = Complex._HapticDist[5]
-        assert abs(dist - expected) < 0.5, (
-            f"Mn-centroid distance {dist:.2f} A differs from HapticDist[5]={expected} A by more than 0.5 A"
+        expected = self.c._GetHapticDistance(5)
+        assert abs(dist - expected) < 0.1, (
+            f"Mn-centroid distance {dist:.2f} A differs from the target {expected:.2f} A by more than 0.1 A"
         )

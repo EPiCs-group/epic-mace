@@ -4,7 +4,8 @@
 
 from rdkit import Chem
 
-from ._smiles_parsing import MolFromSmiles, _LabelDonors, _WriteSmiles
+from ._smiles_parsing import MolFromSmiles, _LabelDonors, _WriteSmiles, _SanitizeFlags
+from ._sandwich import _NormaliseSandwiches, _NormaliseFaces
 from ._complex_object import Complex
 
 
@@ -30,7 +31,13 @@ def ComplexFromMol(mol, geom, maxResonanceStructures = 1):
     if not mol or not Chem.MolToSmiles(mol):
         raise ValueError('Bad molecule: None or not RDKit Mol')
     mol = Chem.Mol(mol)
+    # metallocene units: one notation, consistent chiral tags of the rings
+    normal = _NormaliseSandwiches(mol)
+    if normal is not mol:
+        mol = normal
+        Chem.SanitizeMol(mol, _SanitizeFlags())
     _LabelDonors(mol)
+    _NormaliseFaces(mol)
     X.mol = mol
     X.smiles_init = _WriteSmiles(mol)
     X._CheckMol()

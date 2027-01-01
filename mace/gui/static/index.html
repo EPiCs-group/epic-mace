@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EPiC-MACE campaign</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <span class="brand">EPiC-MACE</span>
+  <label class="field">Complex <select id="system"></select></label>
+  <span id="facts" class="facts"></span>
+  <span class="grow"></span>
+  <span id="file" class="facts"></span>
+  <label class="field">Energy in <select id="unit"><option>kcal/mol</option><option>kJ/mol</option></select></label>
+</header>
+<p id="message" class="message" role="alert" hidden></p>
+<main>
+  <section class="stage" aria-label="3D structures">
+    <div class="tools">
+      <div class="segment" role="group" aria-label="View">
+        <button id="overlay" aria-pressed="true">Overlay</button><button id="side" aria-pressed="false">Side by side</button>
+      </div>
+      <label class="field">Align on <select id="fit">
+        <option value="part">best matching part</option>
+        <option value="molecule">whole molecule</option>
+        <option value="sphere">coordination sphere</option>
+        <option value="atoms">three selected atoms</option>
+      </select></label>
+      <label class="check" title="Takes the mirror image of a structure if it fits the reference better"><input type="checkbox" id="mirror"> Mirror images</label>
+      <label class="check"><input type="checkbox" id="hydrogens"> C–H hydrogens</label>
+      <label class="check"><input type="checkbox" id="labels"> Donor labels</label>
+    </div>
+    <div id="picking" class="picking" role="status" hidden><span id="picktext"></span> <button id="unpick" class="plain">Clear</button></div>
+    <div class="scene">
+      <div id="viewer" class="canvas"></div>
+      <div id="grids" class="canvas" hidden></div>
+      <div id="captions" class="captions" hidden></div>
+      <p id="empty" class="empty" hidden>Click a point or a stereomer in the energy diagram.</p>
+    </div>
+    <div class="tools below">
+      <div id="legend" class="legend"></div>
+      <span class="grow"></span>
+      <button id="reset" class="plain">Reset view</button>
+      <button id="png" class="plain" title="Save a picture of the current view">PNG</button>
+      <button id="xyz" class="plain" title="Save all shown structures in one xyz-file, aligned as in the picture">XYZ</button>
+    </div>
+  </section>
+  <aside aria-label="Comparison"><div id="comparison"></div></aside>
+  <section class="energies" aria-label="Energies">
+    <div class="tools">
+      <label class="field">Energies <select id="level"></select></label>
+      <label class="field">Order <select id="order">
+        <option value="energy">by lowest energy</option><option value="iso">by number</option>
+      </select></label>
+      <button id="astable" class="plain" aria-pressed="false">Table</button>
+      <span id="note" class="facts"></span>
+    </div>
+    <div id="diagram" class="diagram"></div>
+    <div id="list" class="list" hidden></div>
+  </section>
+</main>
+<div id="tip" class="tip" hidden></div>
+<script src="3Dmol-min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

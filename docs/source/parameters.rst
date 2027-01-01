@@ -27,7 +27,7 @@ Metal–donor distances
   central atom and the donor atom. The radii are those of the CCDC table
   "Elemental Data and Radii" (version of 23.02.2019).
 - **Target for a haptic ligand** (distance from the central atom to the
-  centroid of the coordinating atoms), the same for every metal:
+  centroid of the coordinating atoms):
 
   =========  ======================  =================================
   Hapticity  Metal–centroid (Å)      Centroid–atom (Å)
@@ -35,12 +35,14 @@ Metal–donor distances
   η²         1.85                    0.55 (H₂), 0.67 (C–C)
   η³         2.00                    1.20
   η⁴         2.00                    1.15
-  η⁵         1.90                    1.21
-  η⁶         1.75                    1.40
+  η⁵         from the metal radius   1.21
+  η⁶         from the metal radius   1.40
   =========  ======================  =================================
 
-  Real metal–centroid distances depend on the metal (for η⁵-Cp roughly
-  1.64 Å for Fe, 1.82 Å for Ru, 2.03 Å for W).
+  For η⁵ and η⁶ rings the metal–carbon distance is the sum of the covalent
+  radii of Cordero et al., see :doc:`haptic_ligands`. The other values are the
+  same for every metal. The ``legacy_v06`` profile uses 1.90 Å (η⁵) and 1.75 Å
+  (η⁶) for every metal.
 
 - The covalent-radius sums are long for some donors (for example Ru–P
   2.51 Å). The generated distances are starting values for a subsequent
@@ -49,8 +51,12 @@ Metal–donor distances
   RDKit UFF distance constraint):
 
   - 50000 (``kML``) for classical donors of a complex that has no haptic
-    ligand. The distance is then held almost exactly at the target;
-  - 500 (``kXL``) for the centroid of a haptic ligand, and for classical
+    ligand, and for the centroids of η⁵ and η⁶ rings (not in the
+    ``legacy_v06`` profile). The distance is then held almost exactly at the
+    target;
+  - 5000 (``kRing``) for the distances between the metal and the carbon atoms of
+    η⁵ and η⁶ rings, which keep the ring flat and perpendicular to the axis;
+  - 500 (``kXL``) for the centroids of other haptic ligands, and for classical
     donors of a complex that has at least one haptic ligand.
 
 Embedding bounds
@@ -136,7 +142,11 @@ A generated conformer is kept only if all of the following hold:
    sum of their van der Waals radii (for example, a hydrogen atom pushed into
    the central atom). Not applied in the ``legacy_v06`` profile.
 
-A rejected attempt is repeated until ``maxAttempts`` is reached.
+A rejected attempt is repeated until ``maxAttempts`` is reached, or the time limit
+``maxEmbedTime`` (seconds for one conformer, no limit by default).
+
+In constrained embedding, a conformer is also rejected if an atom of the core is
+more than 1 Å from its place, for example because a Cp ring is mirrored.
 
 Classification rules
 --------------------
@@ -192,7 +202,9 @@ Behaviour profiles
     pincers such as terpyridine) are missed, and facial isomers are returned;
   - the central carbon of an allyl is the coordinating atom with the fewest
     hydrogens;
-  - any η² pair other than H–H gets the alkene model.
+  - any η² pair other than H–H gets the alkene model;
+  - ``rmsThresh`` compares conformers atom by atom in the order of their numbers, so
+    duplicates that differ by exchanged equal atoms are kept.
 
 The profile covers these points and the ones marked with ``legacy_v06`` above. It
 does not restore the search of chelate rings for the trans-cycle rule, for which

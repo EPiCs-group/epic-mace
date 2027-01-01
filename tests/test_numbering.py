@@ -204,7 +204,7 @@ def test_ru_sns_pincer_counts():
     X = mace.ComplexFromLigands(['CC[S:1]CC[NH:2]CC[S:3]CC', '[P:4](c1ccccc1)(c1ccccc1)c1ccccc1',
                                  '[H-:5]', '[H-:5]'], '[Ru+2]', 'OH')
     assert (len(X.GetStereomers('CA', False)), len(X.GetStereomers('CA', True))) == (5, 4)
-    assert (len(X.GetStereomers('all', False)), len(X.GetStereomers('all', True))) == (9, 7)
+    assert (len(X.GetStereomers('all', False)), len(X.GetStereomers('all', True))) == (36, 23)
 
 
 def test_stereomers_are_sorted_and_the_smaller_code_is_kept():

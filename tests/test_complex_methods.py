@@ -184,3 +184,72 @@ def test_empty_xyz_file(tmp_path):
     path.write_text('')
     with pytest.raises(ValueError, match = 'Bad XYZ file'):
         ComplexFromXYZFile(str(path))
+
+
+#%% Duplicate conformers
+
+def test_duplicates_with_exchanged_equal_atoms():
+    # the four chlorides can be exchanged: there is one conformer only
+    X = ComplexFromLigands(['[Cl-:1]', '[Cl-:2]', '[Cl-:3]', '[Cl-:4]'], '[Ni+2]', 'TET')
+    assert X.AddConformers(5, randomSeed = 1) == [0, 1, 2, 3, 4]
+    assert X.AddConformers(5, rmsThresh = 0, randomSeed = 1) == [0, 1, 2, 3, 4]
+    assert X.AddConformers(5, rmsThresh = 0.1, randomSeed = 1) == [0]
+
+
+def test_different_conformers_are_kept():
+    from mace._compare import ConformerComparison
+    X = ComplexFromLigands(['CC[P:1](CC)CC', '[NH3:2]', '[Cl-:3]', '[Cl-:4]'], '[Pt+2]', 'SP')
+    X.AddConformers(12, randomSeed = 5)
+    Es = [X.GetConfEnergy(k) for k in range(X.GetNumConformers())]
+    confIds = X.AddConformers(12, rmsThresh = 0.1, randomSeed = 5)
+    assert confIds == list(range(X.GetNumConformers()))
+    assert 1 < len(confIds) < len(Es)
+    compare = ConformerComparison(X)
+    assert not any(compare.IsClose(i, j, 0.1) for i in confIds for j in confIds[:i])
+    # all of the energies are represented, and the lowest one of duplicates is kept
+    kept = [X.GetConfEnergy(k) for k in confIds]
+    assert min(kept) <= min(Es) + 0.011
+    assert all(min(abs(E - e) for e in kept) < 0.2 for E in Es)
+
+
+def test_conformer_with_lower_energy_replaces_older_ones(monkeypatch):
+    X = ComplexFromLigands(['[Cl-:1]', '[Cl-:2]', '[Cl-:3]', '[Cl-:4]'], '[Ni+2]', 'TET')
+    energies = {}
+    add = type(X).AddConformer
+
+    def AddConformer(self, *args, **kwargs):
+        confId = add(self, *args, **kwargs)
+        energies[confId] = -len(calls)
+        calls.append(confId)
+        return confId
+
+    calls = []
+    monkeypatch.setattr(type(X), 'AddConformer', AddConformer)
+    monkeypatch.setattr(type(X), 'GetConfEnergy', lambda self, confId: energies[confId])
+    assert X.AddConformers(3, rmsThresh = 0.1, randomSeed = 1) == [0]
+    # the last one is kept, although it had another ID
+    assert len(calls) == 3
+    assert [mol.GetConformer(0).GetId() for mol in (X.mol3Dx, X.mol3D, X.mol)] == [0, 0, 0]
+
+
+def test_mirror_images_are_duplicates_of_achiral_complexes_only():
+    from mace._compare import ConformerComparison
+    from rdkit.Geometry import Point3D
+    # chelate rings of ethylenediamine are chiral, the square-planar complex is not
+    for ligands, metal, geom, achiral in (
+            (['[NH2:1]CC[NH2:2]', '[Cl-:3]', '[Cl-:4]'], '[Pt+2]', 'SP', True),
+            (['[NH2:1]CC[NH2:2]', '[NH2:3]CC[NH2:4]', '[NH2:5]CC[NH2:6]'], '[Co+3]', 'OH', False)):
+        X = ComplexFromLigands(ligands, metal, geom)
+        X.AddConformers(2, randomSeed = 1)
+        coords = positions(X.mol3D, 0) * [-1, 1, 1]
+        for i, xyz in enumerate(coords):
+            X.mol3D.GetConformer(1).SetAtomPosition(i, Point3D(*xyz))
+        assert ConformerComparison(X).IsClose(0, 1, 0.05) == achiral
+        assert not ConformerComparison(X, mirror = False).IsClose(0, 1, 0.05)
+
+
+def test_legacy_profile_compares_atoms_by_number():
+    X = ComplexFromLigands(['[NH3:1]', '[NH3:2]', '[Cl-:3]', '[Cl-:4]'], '[Pt+2]', 'SP')
+    n = len(X.AddConformers(10, rmsThresh = 0.1, randomSeed = 5))
+    X.profile = 'legacy_v06'
+    assert n < len(X.AddConformers(10, rmsThresh = 0.1, randomSeed = 5))

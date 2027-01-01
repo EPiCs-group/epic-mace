@@ -9,6 +9,8 @@ Graphical interface and UMA optimization
     optional packages ``streamlit`` and ``py3Dmol`` (GUI) and ``ase`` and
     ``fairchem-core`` (UMA optimization).
 
+To compare the structures of a campaign database, see :doc:`explorer`.
+
 ``epic-mace-gui`` starts a local web application in the browser. It runs
 the same job as the command-line tool, with the same parameters and output
 files, and shows the result. A few default values differ from those of the
@@ -184,7 +186,8 @@ The same functions are available in Python:
         with open('opt.xyz', 'a') as f:
             f.write(res['xyz'])
 
-Any ASE calculator can be passed instead of UMA with ``calculator = ...``.
+With ``model = 'GFN2-xTB'`` the package ``tblite`` is used instead of UMA. Any other ASE calculator can
+be passed with ``calculator = ...``.
 
 Please cite UMA [1]_ when you use the optimized structures.
 

@@ -149,12 +149,12 @@ These are properties of the notation or of the tested revision of the
 package, they are found by the round trip and reported in ``trex_reason``.
 
 **Stereocentres that exist only in the complex.** The ligands of a T-REX
-string are free ligands. A secondary amine that becomes a stereocentre on
+string are free ligands. A secondary amine or a thioether that becomes a stereocentre on
 coordination has no configuration in the free ligand, so it cannot be
 written. Example: the pincer complex [RuH\ :sub:`2`\ (PPh\ :sub:`3`\ )(SNS)]
 with SNS = MeS(CH\ :sub:`2`)\ :sub:`2`\ NH(CH\ :sub:`2`)\ :sub:`2`\ SMe has
-nine stereomers (both enantiomers of the chiral ones counted), which give five different strings; all nine are "partial",
-and ``lost_centres`` gives the nitrogen atom. The five arrangements of the
+36 stereomers (both enantiomers of the chiral ones counted), which give five different strings; all 36 are "partial",
+and ``lost_centres`` gives the nitrogen and sulfur atoms, whose configurations are lost. The five arrangements of the
 donor atoms alone (regime "CA") are "verified". Stereocentres that exist in
 the free ligand (carbon atoms, phosphorus donor atoms of phosphanes) are kept.
 

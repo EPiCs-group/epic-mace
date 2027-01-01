@@ -7,4 +7,4 @@ res-structs: 1
 complex: "[Mn+](<-[C-:2]#[O+])(<-[C-:3]#[O+])(<-[C-:4]#[O+])<-[*:1][C-]1C=CC=C1"
 regime: none
 num-confs: 1
-rms-thresh: 1.0
+rms-thresh: 0.1

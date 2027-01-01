@@ -22,7 +22,7 @@ from copy import deepcopy
 
 import numpy as np
 
-from . import _shape
+from . import _shape, _xtb
 
 
 #%% Constants
@@ -135,6 +135,23 @@ def GetUMACalculator(model = DefaultModel, device = None, task = DefaultTask,
     return calc
 
 
+def GetCalculator(model = DefaultModel, device = None, task = DefaultTask):
+    '''Calculator of a UMA model or of an xTB method, by its name
+
+    Arguments:
+        model (str): "GFN2-xTB", "GFN1-xTB" or a UMA model
+        device, task: for UMA, see :func:`GetUMACalculator`
+
+    Returns:
+        Tuple[Calculator, str, str]: the ASE calculator, and the names of the
+        model and of the task for the results
+    '''
+    name = _xtb.ModelName(model)
+    if name:
+        return _xtb.GetXTBCalculator(name), name, _xtb.Task
+    return GetUMACalculator(model, device, task), model, task
+
+
 #%% Charge and multiplicity
 
 def TotalCharge(X):
@@ -178,7 +195,7 @@ def ConformerToAtoms(X, confId = 0, charge = None, multiplicity = None):
     Returns:
         Tuple[ase.Atoms, List[Optional[int]]]: atoms (charge and spin in
         atoms.info) and, for each of them, the index of the atom of
-        X.mol3D (None for hydrogens added to Cp rings on export)
+        X.mol3D (None for hydrogens added to Cp and arene rings on export)
     '''
     from ase import Atoms
     symbols, coords = X.GetOutputAtoms(confId)
@@ -255,8 +272,8 @@ def OptimizeConformer(X, confId = 0, calculator = None, charge = None,
                       multiplicity = None, fmax = 0.05, steps = 500,
                       optimizer = 'BFGS', model = DefaultModel, device = None,
                       task = DefaultTask, maxDonorStretch = 1.25,
-                      logfile = None, trajectory = None):
-    '''Optimizes a conformer with UMA (or any other ASE calculator)
+                      logfile = None, trajectory = None, callback = None):
+    '''Optimizes a conformer with UMA, GFN2-xTB or any other ASE calculator
 
     The complex X is not changed: the optimized geometry is written into
     a copy, which keeps the other conformers.
@@ -265,10 +282,12 @@ def OptimizeConformer(X, confId = 0, calculator = None, charge = None,
         X (mace.Complex): complex with conformers
         confId (int): conformer to optimize
         calculator (Optional[Calculator]): ASE calculator; by default the
-            UMA calculator of model, device and task (:func:`GetUMACalculator`)
+            one of model, device and task (:func:`GetCalculator`)
         charge (Optional[int]): total charge; formal charges by default
         multiplicity (Optional[int]): spin multiplicity; see
             :func:`DefaultMultiplicity`
+        model (str): UMA model, "GFN2-xTB" or "GFN1-xTB"
+        device, task: for UMA, see :func:`GetUMACalculator`
         fmax (float): convergence threshold of the forces, eV/A
         steps (int): maximal number of optimization steps
         optimizer (str): "BFGS", "LBFGS", "FIRE" or "BFGSLineSearch"
@@ -276,6 +295,8 @@ def OptimizeConformer(X, confId = 0, calculator = None, charge = None,
             grows by more than this factor is reported as a lost donor
         logfile (Optional[str]): log of the ASE optimizer ("-" for stdout)
         trajectory (Optional[str]): ASE trajectory file
+        callback (Optional[Callable[[], None]]): called at every step of the
+            optimizer; an exception raised by it stops the optimization
 
     Returns:
         dict: "complex" (the copy with the optimized conformer), "confId",
@@ -289,10 +310,12 @@ def OptimizeConformer(X, confId = 0, calculator = None, charge = None,
         :func:`mace._shape.Describe`), "shape_check" ("kept", "changed",
         "boundary", "irregular" or "donor lost"; see
         :func:`mace._shape.CompareShapes`), "model" and "task" (names of
-        the model and of its task), "xyz" (xyz block with the UMA results in
-        the comment line)
+        the model and of its task), "atoms" (ase.Atoms of the optimized
+        structure with its energy and forces, without the centroids of
+        haptic ligands), "xyz" (xyz block with the results in the comment line)
     '''
     import ase.optimize
+    from ase.calculators.singlepoint import SinglePointCalculator
     opt_class = getattr(ase.optimize, optimizer, None)
     if opt_class is None:
         raise ValueError(f'Unknown ASE optimizer: {optimizer}')
@@ -301,13 +324,15 @@ def OptimizeConformer(X, confId = 0, calculator = None, charge = None,
     atoms, idxs = ConformerToAtoms(X, confId, charge, multiplicity)
     model_name = model
     if calculator is None:
-        calculator = GetUMACalculator(model, device, task)
+        calculator, model_name, task = GetCalculator(model, device, task)
     else:
         model_name = getattr(calculator, 'name', type(calculator).__name__)
     atoms.calc = calculator
     start = atoms.get_positions().copy()
     E_start = float(atoms.get_potential_energy())
     opt = opt_class(atoms, logfile = logfile, trajectory = trajectory)
+    if callback is not None:
+        opt.attach(callback, interval = 1)
     converged = bool(opt.run(fmax = fmax, steps = steps))
     E = float(atoms.get_potential_energy())
     forces = atoms.get_forces()
@@ -340,6 +365,8 @@ def OptimizeConformer(X, confId = 0, calculator = None, charge = None,
            'shape_start': shape_start, 'shape': shape,
            'shape_check': 'donor lost' if lost else _shape.CompareShapes(shape_start, shape),
            'model': model_name, 'task': task}
+    out['atoms'] = atoms.copy()
+    out['atoms'].calc = SinglePointCalculator(out['atoms'], energy = E, forces = forces)
     out['xyz'] = _XYZWithUMA(Y, confId, out)
 
     return out
@@ -352,11 +379,19 @@ def _ShapeSummary(shape):
 
 def _XYZWithUMA(Y, confId, res):
     '''xyz block of the optimized conformer; the comment line gets the key
-    "uma" (energy in eV and kcal/mol and the settings). "E" stays the UFF
-    energy of the starting structure.'''
+    "uma", or "xtb" for an xTB method (energy in eV and kcal/mol and the
+    settings). "E" stays the UFF energy of the starting structure.'''
     lines = Y.ToXYZBlock(confId).splitlines()
     info = json.loads(lines[1])
-    info['uma'] = {'model': res['model'], 'task': res['task'],
+    # a complex read from a file writes the description of that file, which
+    # belongs to the starting structure
+    if 'iupac' in info:
+        try:
+            info['iupac'] = Y.GetIUPACDescriptor(confId)
+        except Exception:
+            pass
+    info['xtb' if _xtb.ModelName(res['model']) else 'uma'] = {
+                   'model': res['model'], 'task': res['task'],
                    'E_eV': round(res['E'], 6),
                    'E_kcal': round(res['E'] * EV_TO_KCAL, 3),
                    'charge': res['charge'], 'multiplicity': res['multiplicity'],
